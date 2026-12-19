@@ -546,25 +546,110 @@
       box-shadow: 0 0 0 2.5px var(--primary);
     }
 
-    .size-dot-btn {
-      width: 26px;
-      height: 28px;
-      border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
+    .stroke-btn {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 650;
       display: inline-flex;
       align-items: center;
-      justify-content: center;
+      gap: 6px;
       cursor: pointer;
-      padding: 0;
+      white-space: nowrap;
     }
-    .size-dot-btn.active {
+    .stroke-btn.active {
       background: var(--primary-soft);
       border-color: #93c5fd;
+      color: var(--primary);
     }
-    .size-dot {
+    .stroke-preview-dot {
       border-radius: 50%;
       background: var(--ink);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .toolbar-wrap {
+      position: relative;
+    }
+
+    .stroke-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 8px;
+      width: 272px;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      z-index: 35;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .stroke-popover.open { display: flex; }
+
+    .popover-preview {
+      width: 100%;
+      height: 44px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      display: block;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .slider-row.disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .slider-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    input[type="range"].dc-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      outline: none;
+      touch-action: pan-x;
+    }
+    input[type="range"].dc-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--primary);
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.35);
+      cursor: pointer;
     }
 
     .canvas-stage {
@@ -799,20 +884,23 @@
 
     <!-- Right Panel: Apple Pencil Handwriting Canvas -->
     <section class="right-pane">
+      <div class="toolbar-wrap">
       <div class="toolbar">
-        <!-- Colors -->
-        <div class="tool-group">
-          <button class="swatch active" data-color="#0f172a" style="background:#0f172a" title="Ink Black"></button>
-          <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" title="Cobalt Blue"></button>
-          <button class="swatch" data-color="#dc2626" style="background:#dc2626" title="Red Pen"></button>
-          <button class="swatch" data-color="#15803d" style="background:#15803d" title="Forest Green"></button>
+        <!-- Colors (adapt automatically between Pen & Highlighter palettes) -->
+        <div class="tool-group" id="swatchGroup">
+          <button class="swatch active" data-slot="0" title="Color 1"></button>
+          <button class="swatch" data-slot="1" title="Color 2"></button>
+          <button class="swatch" data-slot="2" title="Color 3"></button>
+          <button class="swatch" data-slot="3" title="Color 4"></button>
         </div>
 
-        <!-- Stroke Sizes -->
+        <!-- Continuous Stroke Size & Pressure Popover Trigger -->
         <div class="tool-group">
-          <button class="size-dot-btn" data-size="2.2" title="Fine"><span class="size-dot" style="width:5px;height:5px"></span></button>
-          <button class="size-dot-btn active" data-size="3.6" title="Medium"><span class="size-dot" style="width:8px;height:8px"></span></button>
-          <button class="size-dot-btn" data-size="5.8" title="Bold"><span class="size-dot" style="width:12px;height:12px"></span></button>
+          <button id="strokeSettingsBtn" class="stroke-btn" title="Stroke Width & Pressure">
+            <span id="strokePreviewDot" class="stroke-preview-dot" style="width:7px;height:7px"></span>
+            <span id="strokeSizeLabel">3.2</span>
+            <span style="font-size:10px;opacity:.65">▾</span>
+          </button>
         </div>
 
         <!-- Pen / Highlighter / Eraser -->
@@ -845,6 +933,26 @@
           </button>
           <button id="clearBtn" class="tool-btn" title="Clear current page" data-i18n="clearPage">清页</button>
         </div>
+      </div>
+
+      <!-- Floating Continuous Size & Pressure Popover -->
+      <div id="strokePopover" class="stroke-popover">
+        <canvas id="popoverPreview" class="popover-preview" width="488" height="88"></canvas>
+        <div class="slider-row">
+          <div class="slider-head">
+            <span data-i18n="strokeWidthLabel">笔迹粗细</span>
+            <span id="sizeSliderVal" class="slider-val">3.2 px</span>
+          </div>
+          <input id="sizeSlider" class="dc-range" type="range" min="0.8" max="12" step="0.2" value="3.2" />
+        </div>
+        <div id="pressureRow" class="slider-row">
+          <div class="slider-head">
+            <span data-i18n="pressureLabel">压感灵敏度</span>
+            <span id="pressureSliderVal" class="slider-val">55%</span>
+          </div>
+          <input id="pressureSlider" class="dc-range" type="range" min="0" max="100" step="5" value="55" />
+        </div>
+      </div>
       </div>
 
       <div id="canvasStage" class="canvas-stage">
@@ -908,6 +1016,8 @@
       toolPen: "✏️ 钢笔",
       toolHi: "🖍️ 荧光",
       toolErase: "🧹 橡皮",
+      strokeWidthLabel: "笔迹粗细",
+      pressureLabel: "压感灵敏度",
       paperDot: "点阵",
       paperGrid: "方格",
       paperRuled: "横线",
@@ -951,6 +1061,8 @@
       toolPen: "✏️ Pen",
       toolHi: "🖍️ Highlight",
       toolErase: "🧹 Eraser",
+      strokeWidthLabel: "Stroke Width",
+      pressureLabel: "Pressure Sensitivity",
       paperDot: "Dots",
       paperGrid: "Grid",
       paperRuled: "Ruled",
@@ -1122,13 +1234,59 @@
   const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
   let pencilOnly = DESKTOP_MODE ? false : isTouchDevice;
 
+  const PEN_COLORS = ["#0f172a", "#1d4ed8", "#dc2626", "#15803d"];
+  const HI_COLORS = ["#facc15", "#38bdf8", "#fb7185", "#4ade80"];
+  const SIZE_LIMITS = {
+    pen: { min: 0.8, max: 12.0, step: 0.2 },
+    highlighter: { min: 8, max: 38, step: 1 },
+    eraser: { min: 8, max: 52, step: 1 },
+  };
+
+  function loadPenPrefs() {
+    try {
+      const raw = localStorage.getItem("draftcast_pen_prefs_v1");
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {};
+  }
+  const savedPrefs = loadPenPrefs();
+
   let currentTool = "pen"; // pen | highlighter | eraser
-  let currentColor = "#0f172a";
-  let currentSize = 3.6;
+  let penColorIdx = Number.isInteger(savedPrefs.penColorIdx) ? savedPrefs.penColorIdx : 0;
+  let hiColorIdx = Number.isInteger(savedPrefs.hiColorIdx) ? savedPrefs.hiColorIdx : 0;
+  let toolSizes = {
+    pen: Number(savedPrefs.penSize) || 3.2,
+    highlighter: Number(savedPrefs.hiSize) || 18,
+    eraser: Number(savedPrefs.eraserSize) || 22,
+  };
+  let pressureSensitivity =
+    typeof savedPrefs.pressure === "number" ? Math.min(1, Math.max(0, savedPrefs.pressure)) : 0.55;
   let currentPaper = "dot"; // dot | grid | ruled | blank
 
+  function activeColor() {
+    return currentTool === "highlighter" ? HI_COLORS[hiColorIdx] : PEN_COLORS[penColorIdx];
+  }
+  function activeSize() {
+    return toolSizes[currentTool];
+  }
+  function savePenPrefs() {
+    try {
+      localStorage.setItem(
+        "draftcast_pen_prefs_v1",
+        JSON.stringify({
+          penColorIdx,
+          hiColorIdx,
+          penSize: toolSizes.pen,
+          hiSize: toolSizes.highlighter,
+          eraserSize: toolSizes.eraser,
+          pressure: pressureSensitivity,
+        })
+      );
+    } catch {}
+  }
+
   // Per-problem multi-page vector stroke storage
-  // pages = [ { strokes: [ { tool, color, size, points: [[x,y,p], ...] } ], redo: [] } ]
+  // pages = [ { strokes: [ { tool, color, size, pressure, points: [[x,y,p], ...] } ], redo: [] } ]
   let pages = [{ strokes: [], redo: [] }];
   let pageIndex = 0;
   let activeProblemId = "";
@@ -1147,6 +1305,7 @@
           tool: st.tool,
           color: st.color,
           size: st.size,
+          pressure: typeof st.pressure === "number" ? st.pressure : 0.55,
           points: st.points.map((pt) => [
             Math.round(pt[0] * 10) / 10,
             Math.round(pt[1] * 10) / 10,
@@ -1248,49 +1407,100 @@
     targetCtx.restore();
   }
 
+  function traceContinuousSmoothPath(targetCtx, pts) {
+    targetCtx.beginPath();
+    targetCtx.moveTo(pts[0][0], pts[0][1]);
+    if (pts.length === 2) {
+      targetCtx.lineTo(pts[1][0], pts[1][1]);
+      return;
+    }
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+      const my = (pts[i][1] + pts[i + 1][1]) / 2;
+      targetCtx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    const last = pts[pts.length - 1];
+    targetCtx.lineTo(last[0], last[1]);
+  }
+
   function drawStroke(targetCtx, stroke) {
     const pts = stroke.points;
     if (!pts || pts.length === 0) return;
 
     targetCtx.save();
-    targetCtx.lineCap = "round";
-    targetCtx.lineJoin = "round";
 
+    // 1. Eraser: single smooth continuous destination-out path (never harms paper layer)
     if (stroke.tool === "eraser") {
       targetCtx.globalCompositeOperation = "destination-out";
       targetCtx.strokeStyle = "rgba(0,0,0,1)";
       targetCtx.fillStyle = "rgba(0,0,0,1)";
       targetCtx.globalAlpha = 1.0;
-    } else if (stroke.tool === "highlighter") {
-      targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.strokeStyle = stroke.color;
-      targetCtx.fillStyle = stroke.color;
-      targetCtx.globalAlpha = 0.24;
-    } else {
-      targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.strokeStyle = stroke.color;
-      targetCtx.fillStyle = stroke.color;
-      targetCtx.globalAlpha = 1.0;
+      targetCtx.lineCap = "round";
+      targetCtx.lineJoin = "round";
+      targetCtx.lineWidth = Math.max(4, stroke.size);
+      if (pts.length === 1) {
+        targetCtx.beginPath();
+        targetCtx.arc(pts[0][0], pts[0][1], targetCtx.lineWidth / 2, 0, Math.PI * 2);
+        targetCtx.fill();
+      } else {
+        traceContinuousSmoothPath(targetCtx, pts);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+      return;
     }
 
-    const baseWidth =
-      stroke.tool === "eraser"
-        ? stroke.size * 5.2
-        : stroke.tool === "highlighter"
-        ? stroke.size * 4.5
-        : stroke.size;
+    // 2. Highlighter: single continuous chisel path composited BEHIND pen ink (destination-over)
+    //    -> 100% uniform translucent tint, ZERO beaded dot overlap, NEVER washes out black ink!
+    if (stroke.tool === "highlighter") {
+      targetCtx.globalCompositeOperation = "destination-over";
+      targetCtx.strokeStyle = stroke.color;
+      targetCtx.fillStyle = stroke.color;
+      targetCtx.globalAlpha = 0.38;
+      targetCtx.lineCap = "butt";
+      targetCtx.lineJoin = "round";
+      targetCtx.lineWidth = Math.max(6, stroke.size);
+      if (pts.length === 1) {
+        const w = targetCtx.lineWidth;
+        targetCtx.fillRect(pts[0][0] - w * 0.35, pts[0][1] - w / 2, w * 0.7, w);
+      } else {
+        traceContinuousSmoothPath(targetCtx, pts);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    // 3. Pen: smooth quadratic midpoint spline with tunable Apple Pencil pressure sensitivity
+    targetCtx.globalCompositeOperation = "source-over";
+    targetCtx.strokeStyle = stroke.color;
+    targetCtx.fillStyle = stroke.color;
+    targetCtx.globalAlpha = 1.0;
+    targetCtx.lineCap = "round";
+    targetCtx.lineJoin = "round";
+
+    const sens = typeof stroke.pressure === "number" ? stroke.pressure : 0.55;
+    const baseWidth = Math.max(0.6, stroke.size);
+    const widthForP = (p) => Math.max(0.6, baseWidth * ((1 - sens) + sens * (0.28 + 1.32 * p)));
 
     if (pts.length === 1) {
       const [x, y, p] = pts[0];
-      const r = Math.max(0.8, (baseWidth * (0.55 + 0.75 * p)) / 2);
       targetCtx.beginPath();
-      targetCtx.arc(x, y, r, 0, Math.PI * 2);
+      targetCtx.arc(x, y, widthForP(p) / 2, 0, Math.PI * 2);
       targetCtx.fill();
       targetCtx.restore();
       return;
     }
 
-    // Smooth quadratic midpoint spline with gentle pressure response
+    // Fast path when pressure sensitivity == 0% (pure monoline single continuous path)
+    if (sens <= 0.01) {
+      targetCtx.lineWidth = baseWidth;
+      traceContinuousSmoothPath(targetCtx, pts);
+      targetCtx.stroke();
+      targetCtx.restore();
+      return;
+    }
+
     for (let i = 1; i < pts.length; i++) {
       const prev = pts[i - 1];
       const curr = pts[i];
@@ -1301,8 +1511,7 @@
       const mid2x = i === pts.length - 1 ? curr[0] : (curr[0] + next[0]) / 2;
       const mid2y = i === pts.length - 1 ? curr[1] : (curr[1] + next[1]) / 2;
 
-      const p = stroke.tool === "pen" ? (0.58 + 0.72 * curr[2]) : 1.0;
-      targetCtx.lineWidth = Math.max(0.9, baseWidth * p);
+      targetCtx.lineWidth = widthForP(curr[2]);
       targetCtx.beginPath();
       targetCtx.moveTo(mid1x, mid1y);
       targetCtx.quadraticCurveTo(curr[0], curr[1], mid2x, mid2y);
@@ -1343,13 +1552,15 @@
   canvas.addEventListener("pointerdown", (e) => {
     if (!pointerAllowed(e)) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
+    closeStrokePopover();
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     activePointerId = e.pointerId;
     activeStroke = {
       tool: currentTool,
-      color: currentColor,
-      size: currentSize,
+      color: activeColor(),
+      size: activeSize(),
+      pressure: pressureSensitivity,
       points: [getPoint(e)],
     };
     redraw();
@@ -1366,6 +1577,8 @@
       const dx = pt[0] - last[0];
       const dy = pt[1] - last[1];
       if (dx * dx + dy * dy >= 1.6) {
+        // Gentle EMA pressure smoothing to eliminate Apple Pencil lift jitter
+        pt[2] = last[2] * 0.65 + pt[2] * 0.35;
         activeStroke.points.push(pt);
       }
     }
@@ -1447,23 +1660,161 @@
     return out.toDataURL("image/png");
   }
 
-  // ==================== Toolbar Bindings ====================
-  document.querySelectorAll(".swatch").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".swatch").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      currentColor = btn.dataset.color;
-      if (currentTool === "eraser") {
-        setTool("pen");
+  // ==================== Toolbar, Swatches & Stroke Settings Popover ====================
+  const strokePopover = document.getElementById("strokePopover");
+  const strokeSettingsBtn = document.getElementById("strokeSettingsBtn");
+  const sizeSlider = document.getElementById("sizeSlider");
+  const sizeSliderVal = document.getElementById("sizeSliderVal");
+  const pressureSlider = document.getElementById("pressureSlider");
+  const pressureSliderVal = document.getElementById("pressureSliderVal");
+  const pressureRow = document.getElementById("pressureRow");
+  const previewCanvas = document.getElementById("popoverPreview");
+  const previewCtx = previewCanvas.getContext("2d");
+
+  function closeStrokePopover() {
+    strokePopover.classList.remove("open");
+    strokeSettingsBtn.classList.remove("active");
+  }
+
+  function renderStrokePreviewCurve() {
+    const w = previewCanvas.width;
+    const h = previewCanvas.height;
+    previewCtx.clearRect(0, 0, w, h);
+    previewCtx.fillStyle = "#ffffff";
+    previewCtx.fillRect(0, 0, w, h);
+
+    // Subtle dot grid inside preview
+    previewCtx.fillStyle = "#e2e8f0";
+    for (let y = 16; y < h; y += 22) {
+      for (let x = 20; x < w; x += 22) {
+        previewCtx.beginPath();
+        previewCtx.arc(x, y, 1.3, 0, Math.PI * 2);
+        previewCtx.fill();
       }
+    }
+
+    // Build a smooth S-curve with synthetic light -> firm -> light Apple Pencil pressure ramp
+    const pts = [];
+    const N = 44;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const x = 36 + u * (w - 72);
+      const y = h / 2 - Math.sin(u * Math.PI * 2) * 18;
+      const p = 0.16 + 0.84 * Math.sin(u * Math.PI);
+      pts.push([x, y, p]);
+    }
+
+    // Draw sample ink onto a tiny transparent canvas so highlighter/eraser preview accurately
+    const tmp = document.createElement("canvas");
+    tmp.width = w;
+    tmp.height = h;
+    const tctx = tmp.getContext("2d");
+
+    if (currentTool === "highlighter") {
+      // Draw a reference dark line first to show highlighter sitting cleanly behind ink!
+      tctx.strokeStyle = "#0f172a";
+      tctx.lineWidth = 3.2;
+      tctx.lineCap = "round";
+      tctx.beginPath();
+      tctx.moveTo(42, h / 2);
+      tctx.lineTo(w - 42, h / 2);
+      tctx.stroke();
+      drawStroke(tctx, {
+        tool: "highlighter",
+        color: activeColor(),
+        size: Math.min(44, activeSize() * 1.45),
+        pressure: 0,
+        points: pts,
+      });
+    } else if (currentTool === "eraser") {
+      tctx.strokeStyle = "#cbd5e1";
+      tctx.lineWidth = Math.min(48, activeSize() * 1.5);
+      tctx.lineCap = "round";
+      traceContinuousSmoothPath(tctx, pts);
+      tctx.stroke();
+    } else {
+      drawStroke(tctx, {
+        tool: "pen",
+        color: activeColor(),
+        size: activeSize() * 1.7,
+        pressure: pressureSensitivity,
+        points: pts,
+      });
+    }
+    previewCtx.drawImage(tmp, 0, 0);
+  }
+
+  function syncToolbarUI() {
+    // 1. Update swatches palette (Pen vs Highlighter)
+    const palette = currentTool === "highlighter" ? HI_COLORS : PEN_COLORS;
+    const activeIdx = currentTool === "highlighter" ? hiColorIdx : penColorIdx;
+    document.querySelectorAll("#swatchGroup .swatch").forEach((btn) => {
+      const slot = Number(btn.dataset.slot);
+      btn.style.background = palette[slot];
+      btn.classList.toggle("active", slot === activeIdx && currentTool !== "eraser");
     });
+
+    // 2. Update stroke trigger button + continuous sliders
+    const lim = SIZE_LIMITS[currentTool];
+    const sz = activeSize();
+    sizeSlider.min = String(lim.min);
+    sizeSlider.max = String(lim.max);
+    sizeSlider.step = String(lim.step);
+    sizeSlider.value = String(sz);
+
+    const fmtSize = currentTool === "pen" ? sz.toFixed(1) : String(Math.round(sz));
+    document.getElementById("strokeSizeLabel").textContent = fmtSize;
+    sizeSliderVal.textContent = `${fmtSize} px`;
+
+    const dot = document.getElementById("strokePreviewDot");
+    const norm = (sz - lim.min) / Math.max(0.01, lim.max - lim.min);
+    const dotPx = Math.round(4 + norm * 11);
+    dot.style.width = `${dotPx}px`;
+    dot.style.height = `${dotPx}px`;
+    dot.style.background = currentTool === "eraser" ? "#94a3b8" : activeColor();
+    dot.style.opacity = currentTool === "highlighter" ? "0.6" : "1";
+
+    const pPct = Math.round(pressureSensitivity * 100);
+    pressureSlider.value = String(pPct);
+    pressureSliderVal.textContent = `${pPct}%`;
+    pressureRow.classList.toggle("disabled", currentTool !== "pen");
+
+    renderStrokePreviewCurve();
+  }
+
+  strokeSettingsBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const opened = strokePopover.classList.toggle("open");
+    strokeSettingsBtn.classList.toggle("active", opened);
+    if (opened) renderStrokePreviewCurve();
   });
 
-  document.querySelectorAll(".size-dot-btn").forEach((btn) => {
+  strokePopover.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", closeStrokePopover);
+
+  sizeSlider.addEventListener("input", () => {
+    toolSizes[currentTool] = Number(sizeSlider.value);
+    syncToolbarUI();
+    savePenPrefs();
+  });
+
+  pressureSlider.addEventListener("input", () => {
+    pressureSensitivity = Number(pressureSlider.value) / 100;
+    syncToolbarUI();
+    savePenPrefs();
+  });
+
+  document.querySelectorAll("#swatchGroup .swatch").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".size-dot-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      currentSize = Number(btn.dataset.size);
+      const slot = Number(btn.dataset.slot);
+      if (currentTool === "highlighter") {
+        hiColorIdx = slot;
+      } else {
+        penColorIdx = slot;
+        if (currentTool === "eraser") setTool("pen");
+      }
+      syncToolbarUI();
+      savePenPrefs();
     });
   });
 
@@ -1472,6 +1823,7 @@
     document.querySelectorAll("[data-tool]").forEach((b) => {
       b.classList.toggle("active", b.dataset.tool === tool);
     });
+    syncToolbarUI();
   }
 
   document.querySelectorAll("[data-tool]").forEach((btn) => {
@@ -1936,6 +2288,7 @@
   }
 
   applyI18n();
+  syncToolbarUI();
   resizeCanvas();
   fetchInitialState();
   connectSSE();
