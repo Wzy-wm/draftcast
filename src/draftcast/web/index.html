@@ -1130,21 +1130,14 @@
           </label>
           <label class="setting-row">
             <div class="setting-info">
-              <span class="setting-title" data-i18n="optOneFingerEraser">单指轻敲切换 笔 / 橡皮</span>
-              <span class="setting-desc" data-i18n="optOneFingerEraserDesc">仅「仅 Pencil 书写」模式生效，左手食指一点即切橡皮</span>
-            </div>
-            <span class="switch"><input type="checkbox" id="optOneFingerEraser" /><span class="switch-track"></span></span>
-          </label>
-          <label class="setting-row">
-            <div class="setting-info">
               <span class="setting-title" data-i18n="optStylusBtn">手写笔侧键 / 笔尾橡皮</span>
-              <span class="setting-desc" data-i18n="optStylusBtnDesc">自动响应笔尾橡皮端、侧键切换及原生桥接双击事件</span>
+              <span class="setting-desc" data-i18n="optStylusBtnDesc">自动响应笔尾橡皮端、侧键切换及原生壳 App 桥接双击</span>
             </div>
             <span class="switch"><input type="checkbox" id="optStylusBtn" /><span class="switch-track"></span></span>
           </label>
         </div>
         <div class="setting-note" style="margin-top:8px" data-i18n="pencilApiNote">
-          说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）系统接口，因此浏览器内无法直接捕获笔身双击；推荐开启上方「单指轻敲切换 笔/橡皮」作为顺手平替。
+          说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）系统接口，浏览器内无法直接捕获笔身双击；已预留原生壳 App 桥接接口，其他支持侧键/笔尾橡皮的手写笔开箱可用。
         </div>
       </div>
 
@@ -1247,11 +1240,9 @@
       optTwoFingerUndoDesc: "双指轻点画布快速撤回上一笔（带防手掌误触过滤）",
       optThreeFingerRedo: "三指轻敲重做",
       optThreeFingerRedoDesc: "三指轻点画布恢复刚撤回的笔迹",
-      optOneFingerEraser: "单指轻敲切换 笔 / 橡皮",
-      optOneFingerEraserDesc: "仅「仅 Pencil 书写」模式生效，左手轻点画布瞬间切换",
       optStylusBtn: "手写笔侧键 / 笔尾橡皮",
       optStylusBtnDesc: "自动响应笔尾橡皮端、侧键切换及原生壳 App 桥接双击",
-      pencilApiNote: "说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）接口，浏览器内无法直接捕获笔身双击；推荐开启上方「单指轻敲切换 笔/橡皮」作为零误触平替。",
+      pencilApiNote: "说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）系统接口，浏览器内无法直接捕获笔身双击；已预留原生壳 App 桥接接口，其他带侧键/笔尾橡皮的手写笔开箱可用。",
       secCanvas: "书写与显示",
       optPencilOnly: "仅 Apple Pencil 书写",
       optPencilOnlyDesc: "忽略手指涂写以彻底防手掌误触（桌面端可关闭用鼠标写）",
@@ -1315,11 +1306,9 @@
       optTwoFingerUndoDesc: "Tap canvas with two fingers to undo (palm-filtered)",
       optThreeFingerRedo: "Three-Finger Tap to Redo",
       optThreeFingerRedoDesc: "Tap canvas with three fingers to redo",
-      optOneFingerEraser: "One-Finger Tap Toggle Pen / Eraser",
-      optOneFingerEraserDesc: "Active in Pencil-Only mode — tap canvas with a finger to flip tool",
       optStylusBtn: "Stylus Barrel Button / Tail Eraser",
       optStylusBtnDesc: "Supports W3C stylus eraser tips, side buttons & native WKWebView bridge",
-      pencilApiNote: "Note: iPadOS Safari does not expose Apple Pencil's barrel double-tap (UIPencilInteraction) to web pages. Enable One-Finger Tap above as a zero-friction replacement.",
+      pencilApiNote: "Note: iPadOS Safari does not expose Apple Pencil's barrel double-tap (UIPencilInteraction) to web pages. Stylus side buttons/tail erasers and native WKWebView bridge hooks are supported.",
       secCanvas: "Canvas & Input",
       optPencilOnly: "Apple Pencil Only",
       optPencilOnlyDesc: "Ignore finger ink for strict palm rejection (disable on desktop)",
@@ -1489,7 +1478,6 @@
   const settings = {
     twoFingerUndo: savedSettings.twoFingerUndo !== undefined ? !!savedSettings.twoFingerUndo : true,
     threeFingerRedo: savedSettings.threeFingerRedo !== undefined ? !!savedSettings.threeFingerRedo : true,
-    oneFingerEraser: savedSettings.oneFingerEraser !== undefined ? !!savedSettings.oneFingerEraser : false,
     stylusButtons: savedSettings.stylusButtons !== undefined ? !!savedSettings.stylusButtons : true,
     showWatermark: savedSettings.showWatermark !== undefined ? !!savedSettings.showWatermark : true,
     pencilOnly:
@@ -2003,10 +1991,6 @@
           }
           if (fingers === 3 && elapsed <= 380 && settings.threeFingerRedo) {
             performRedo(true);
-            return;
-          }
-          if (fingers === 1 && elapsed <= 240 && pencilOnly && settings.oneFingerEraser) {
-            toggleEraserTool(true);
             return;
           }
         }
@@ -2654,7 +2638,6 @@
   const settingsBackdrop = document.getElementById("settingsBackdrop");
   const optTwoFingerUndo = document.getElementById("optTwoFingerUndo");
   const optThreeFingerRedo = document.getElementById("optThreeFingerRedo");
-  const optOneFingerEraser = document.getElementById("optOneFingerEraser");
   const optStylusBtn = document.getElementById("optStylusBtn");
   const optPencilOnly = document.getElementById("optPencilOnly");
   const optWatermark = document.getElementById("optWatermark");
@@ -2662,7 +2645,6 @@
   function syncSettingsUI() {
     optTwoFingerUndo.checked = settings.twoFingerUndo;
     optThreeFingerRedo.checked = settings.threeFingerRedo;
-    optOneFingerEraser.checked = settings.oneFingerEraser;
     optStylusBtn.checked = settings.stylusButtons;
     optPencilOnly.checked = pencilOnly;
     optWatermark.checked = settings.showWatermark;
@@ -2686,10 +2668,6 @@
   });
   optThreeFingerRedo.addEventListener("change", () => {
     settings.threeFingerRedo = optThreeFingerRedo.checked;
-    saveSettings();
-  });
-  optOneFingerEraser.addEventListener("change", () => {
-    settings.oneFingerEraser = optOneFingerEraser.checked;
     saveSettings();
   });
   optStylusBtn.addEventListener("change", () => {
