@@ -1,0 +1,18 @@
+{
+  "name": "DraftCast — Live AI Handwriting Desk",
+  "short_name": "DraftCast",
+  "description": "Zero-install Apple Pencil handwriting desk synced in real time with your local AI agent.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef2f7",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

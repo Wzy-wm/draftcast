@@ -1,0 +1,27 @@
+{
+  "title": "Algorithms & Data Structures — Whiteboard Pack",
+  "description": "Sketch recursion trees, DP tables, and graph traversals by hand before coding.",
+  "problems": [
+    {
+      "id": "ALG-1",
+      "title": "0/1 Knapsack — Hand-Trace the DP Table",
+      "level": "Level 1 · Dynamic Programming",
+      "subtitle": "Draw the 2D state table and backtrack the selected items.",
+      "points": 10,
+      "tags": ["dp", "knapsack"],
+      "body": "Given knapsack capacity $W = 7$ and 4 items:\n- Item 1: $(w_1=1,\\; v_1=1)$\n- Item 2: $(w_2=3,\\; v_2=4)$\n- Item 3: $(w_3=4,\\; v_3=5)$\n- Item 4: $(w_4=5,\\; v_4=7)$\n\n1. Write the recurrence relation for $dp[i][c]$.\n2. Sketch the completed DP table for $i \\in [0..4],\\; c \\in [0..7]$.\n3. Highlight the backtracking path on your table to list the chosen items and maximum value.",
+      "hint": "$$dp[i][c] = \\max\\big(dp[i-1][c],\\; dp[i-1][c - w_i] + v_i\\big) \\quad (c \\ge w_i)$$"
+    },
+    {
+      "id": "ALG-2",
+      "title": "Binary Tree Diameter & Post-Order Invariant",
+      "level": "Level 2 · Trees",
+      "subtitle": "Trace height vs. diameter at every node on the diagram.",
+      "points": 10,
+      "tags": ["trees", "dfs", "recursion"],
+      "diagram_svg": "<svg viewBox='0 0 360 155' width='330' xmlns='http://www.w3.org/2000/svg'><g stroke='#334155' stroke-width='2'><line x1='180' y1='26' x2='110' y2='72'/><line x1='180' y1='26' x2='250' y2='72'/><line x1='110' y1='72' x2='70' y2='124'/><line x1='110' y1='72' x2='150' y2='124'/></g><g font-family='-apple-system,sans-serif' font-size='13' font-weight='700' text-anchor='middle'><circle cx='180' cy='26' r='17' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='180' y='31'>1</text><circle cx='110' cy='72' r='17' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='110' y='77'>2</text><circle cx='250' cy='72' r='17' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='250' y='77'>3</text><circle cx='70' cy='124' r='17' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='70' y='129'>4</text><circle cx='150' cy='124' r='17' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='150' y='129'>5</text></g></svg>",
+      "body": "For a binary tree, the **diameter** is the length (in edges) of the longest path between any two nodes.\n\n1. Annotate each node in the tree above with its subtree height $h(u)$ and the longest path passing through $u$.\n2. Explain in 2 sentences why an $O(n)$ algorithm updates `ans` during post-order traversal while returning `1 + max(L, R)`.\n3. Sketch a counterexample tree where the longest path does **not** pass through the root.",
+      "hint": "At node $u$, the longest path turning at $u$ has length $h(u.\\text{left}) + h(u.\\text{right})$ (counting edges, with empty subtree height $= 0$)."
+    }
+  ]
+}

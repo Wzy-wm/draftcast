@@ -1,0 +1,1978 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DraftCast" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>DraftCast — Live AI Handwriting Desk</title>
+
+  <!-- KaTeX for crisp textbook math rendering (graceful offline fallback if CDN unavailable) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --bg: #eef2f7;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #dbe3ee;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --green: #15803d;
+      --green-soft: #f0fdf4;
+      --green-line: #bbf7d0;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+      --red-line: #fecaca;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-line: #fde68a;
+      --radius: 14px;
+      --shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+      --panel-w: 410px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      overscroll-behavior: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100vw;
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    /* ==================== Top Bar ==================== */
+    .topbar {
+      height: 54px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 750;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .brand img {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    select.problem-select {
+      max-width: 300px;
+      min-width: 140px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0 10px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select.problem-select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+    }
+
+    .btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
+    }
+
+    .btn:hover { background: var(--surface-soft); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      padding: 0 16px;
+      box-shadow: 0 2px 10px rgba(29, 78, 216, 0.25);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-soft {
+      background: var(--primary-soft);
+      border-color: #bfdbfe;
+      color: var(--primary);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      user-select: none;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .status-pill.live .dot { background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18); }
+    .status-pill.live { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+    .status-pill.waiting .dot { background: #d97706; animation: pulse 1.2s infinite; }
+    .status-pill.waiting { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .badge-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    /* ==================== Workspace Split ==================== */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .left-pane {
+      width: var(--panel-w);
+      min-width: 280px;
+      max-width: 58vw;
+      flex-shrink: 0;
+      background: var(--surface-soft);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px;
+      gap: 12px;
+    }
+
+    .left-pane.hidden {
+      display: none;
+    }
+
+    .divider {
+      width: 6px;
+      cursor: col-resize;
+      background: transparent;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+      margin-left: -3px;
+      margin-right: -3px;
+    }
+    .divider:hover::after, .divider.dragging::after {
+      content: "";
+      position: absolute;
+      inset: 0 2px;
+      background: var(--primary);
+      opacity: 0.45;
+      border-radius: 3px;
+    }
+    .divider.hidden { display: none; }
+
+    /* ==================== Problem & Feedback Cards ==================== */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .problem-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      font-weight: 650;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .tag.neutral {
+      background: #f1f5f9;
+      color: #475569;
+    }
+
+    .tag.mastered { background: var(--green-soft); color: var(--green); }
+    .tag.needs_review { background: var(--amber-soft); color: var(--amber); }
+    .tag.retry { background: var(--red-soft); color: var(--red); }
+
+    .problem-title {
+      margin: 0 0 4px;
+      font-size: 17px;
+      font-weight: 750;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    .problem-subtitle {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+      border-left: 3px solid var(--primary);
+      padding-left: 8px;
+    }
+
+    .md-content {
+      font-size: 14px;
+      line-height: 1.68;
+      color: #1e293b;
+      word-break: break-word;
+    }
+    .md-content p { margin: 0 0 8px; }
+    .md-content p:last-child { margin-bottom: 0; }
+    .md-content ul, .md-content ol { margin: 4px 0 8px; padding-left: 20px; }
+    .md-content li { margin-bottom: 4px; }
+    .md-content code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 5px;
+      color: #0f172a;
+    }
+    .md-content pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-content pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .md-content blockquote {
+      margin: 6px 0;
+      padding: 6px 10px;
+      border-left: 3px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      border-radius: 0 8px 8px 0;
+    }
+    .md-content .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 4px 0;
+      margin: 6px 0;
+    }
+
+    .diagram-box {
+      margin: 10px 0;
+      padding: 10px;
+      background: #fbfdff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      text-align: center;
+      overflow-x: auto;
+    }
+    .diagram-box svg {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+    }
+
+    details.hint-box {
+      margin-top: 10px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 8px 12px;
+    }
+    details.hint-box summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--primary);
+      user-select: none;
+    }
+    details.hint-box[open] summary {
+      margin-bottom: 8px;
+    }
+
+    /* Feedback Card */
+    .feedback-card {
+      border-color: var(--green-line);
+      background: linear-gradient(180deg, #fbfffc 0%, #ffffff 60%);
+    }
+    .feedback-card.retry {
+      border-color: var(--red-line);
+      background: linear-gradient(180deg, #fffafa 0%, #ffffff 60%);
+    }
+    .feedback-card.needs_review {
+      border-color: var(--amber-line);
+      background: linear-gradient(180deg, #fffdf5 0%, #ffffff 60%);
+    }
+    .feedback-card.waiting {
+      border-color: #bfdbfe;
+      background: #f8fbff;
+    }
+
+    .fb-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .score-pill {
+      font-size: 14px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+    }
+    .feedback-card.mastered .score-pill { background: var(--green); }
+    .feedback-card.retry .score-pill { background: var(--red); }
+    .feedback-card.needs_review .score-pill { background: var(--amber); }
+
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 10px;
+    }
+
+    .step-item {
+      border-radius: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .step-item.ok { border-color: var(--green-line); background: var(--green-soft); }
+    .step-item.wrong { border-color: var(--red-line); background: var(--red-soft); }
+    .step-item.warn { border-color: var(--amber-line); background: var(--amber-soft); }
+    .step-label {
+      font-weight: 700;
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sub-preview {
+      margin-top: 10px;
+    }
+    .sub-preview img {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      cursor: zoom-in;
+      background: #fff;
+    }
+
+    /* Follow-up question box */
+    .ask-card {
+      padding: 12px 14px;
+    }
+    .ask-row {
+      display: flex;
+      gap: 8px;
+    }
+    .ask-input {
+      flex: 1;
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      padding: 0 11px;
+      font-size: 13px;
+      color: var(--ink);
+      background: var(--surface-soft);
+      outline: none;
+    }
+    .ask-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+    }
+
+    /* ==================== Right Pane: Apple Pencil Studio ==================== */
+    .right-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      padding: 10px 12px 10px;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 6px 10px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-right: 1px solid var(--line);
+    }
+    .tool-group:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .tool-btn {
+      height: 32px;
+      min-width: 32px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .tool-btn:hover { background: #f1f5f9; }
+    .tool-btn.active {
+      background: var(--primary-soft);
+      border-color: #93c5fd;
+      color: var(--primary);
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1.5px #cbd5e1;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.1s;
+    }
+    .swatch.active {
+      transform: scale(1.16);
+      box-shadow: 0 0 0 2.5px var(--primary);
+    }
+
+    .size-dot-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .size-dot-btn.active {
+      background: var(--primary-soft);
+      border-color: #93c5fd;
+    }
+    .size-dot {
+      border-radius: 50%;
+      background: var(--ink);
+    }
+
+    .canvas-stage {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    canvas#paperLayer, canvas#pad {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    canvas#paperLayer { pointer-events: none; }
+    canvas#pad { cursor: crosshair; }
+
+    .canvas-watermark {
+      position: absolute;
+      top: 10px;
+      right: 14px;
+      font-size: 11.5px;
+      color: #94a3b8;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* Bottom Bar */
+    .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      user-select: none;
+    }
+
+    .page-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .page-indicator {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+      min-width: 72px;
+      text-align: center;
+    }
+
+    .note-input {
+      flex: 1;
+      min-width: 180px;
+      max-width: 420px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      padding: 0 12px;
+      font-size: 13px;
+      color: var(--ink);
+      outline: none;
+    }
+    .note-input:focus { border-color: var(--primary); }
+
+    /* ==================== Drawer (Mistake Notebook) & Lightbox ==================== */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.35);
+      z-index: 40;
+      display: none;
+      justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+
+    .drawer {
+      width: min(440px, 92vw);
+      height: 100%;
+      background: var(--surface);
+      box-shadow: -8px 0 32px rgba(15, 23, 42, 0.15);
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer-head {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .drawer-head h2 { margin: 0; font-size: 16px; }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drawer-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 80;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Portrait iPad / Narrow Screens */
+    @media (max-width: 900px) {
+      .workspace { flex-direction: column; }
+      .left-pane {
+        width: 100% !important;
+        max-width: 100%;
+        max-height: 40vh;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+      }
+      .divider { display: none; }
+      select.problem-select { max-width: 180px; }
+      .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <img src="/icon.svg" alt="DraftCast" />
+        <span>DraftCast</span>
+      </div>
+      <select id="problemSelect" class="problem-select" aria-label="Problem selector"></select>
+      <button id="togglePanelBtn" class="btn" title="Toggle Problem Panel">
+        <span data-i18n="hidePanel">收起题目</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <button id="langBtn" class="btn hide-sm" title="Switch Language">EN</button>
+      <button id="mistakesBtn" class="btn" title="Mistake Notebook">
+        <span data-i18n="mistakes">错题本</span>
+        <span id="mistakeCount" class="badge-count" style="display:none">0</span>
+      </button>
+      <div id="statusPill" class="status-pill">
+        <span class="dot"></span>
+        <span id="statusText">Connecting…</span>
+      </div>
+      <button id="submitBtn" class="btn btn-primary">
+        <span data-i18n="submit">提交手写批改</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Panel: Problem + AI Red-Pen Feedback + Follow-up -->
+    <aside id="leftPane" class="left-pane">
+      <section class="card" id="problemCard">
+        <div class="problem-meta" id="problemMeta"></div>
+        <h1 class="problem-title" id="problemTitle">Loading…</h1>
+        <p class="problem-subtitle" id="problemSubtitle" style="display:none"></p>
+        <div id="problemDiagram" class="diagram-box" style="display:none"></div>
+        <div id="problemBody" class="md-content"></div>
+        <details id="hintBox" class="hint-box" style="display:none">
+          <summary data-i18n="hintSummary">💡 思路提示 / 公式速查</summary>
+          <div id="hintBody" class="md-content"></div>
+        </details>
+      </section>
+
+      <section class="card feedback-card" id="feedbackCard" style="display:none">
+        <div class="fb-header">
+          <strong id="fbTitle" data-i18n="aiFeedback">AI 红笔批改</strong>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span id="fbMastery" class="tag"></span>
+            <span id="fbScore" class="score-pill"></span>
+          </div>
+        </div>
+        <div id="fbSummary" class="md-content"></div>
+        <div id="fbSteps" class="steps-list"></div>
+        <details id="fbSubPreview" class="sub-preview" style="display:none">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:650;color:#475569;margin-bottom:6px" data-i18n="compareInk">查看本次提交的手写原图</summary>
+          <img id="fbSubImg" alt="Submitted handwriting" />
+        </details>
+      </section>
+
+      <section class="card ask-card">
+        <div style="font-size:12px;font-weight:650;color:var(--muted);margin-bottom:6px" data-i18n="askTitle">原地追问（支持 iPad 语音听写）</div>
+        <div class="ask-row">
+          <input id="askInput" class="ask-input" type="text" placeholder="哪一步没懂？直接问 AI…" />
+          <button id="askBtn" class="btn btn-soft" data-i18n="askBtn">发送</button>
+        </div>
+      </section>
+    </aside>
+
+    <div id="divider" class="divider" title="Drag to resize"></div>
+
+    <!-- Right Panel: Apple Pencil Handwriting Canvas -->
+    <section class="right-pane">
+      <div class="toolbar">
+        <!-- Colors -->
+        <div class="tool-group">
+          <button class="swatch active" data-color="#0f172a" style="background:#0f172a" title="Ink Black"></button>
+          <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" title="Cobalt Blue"></button>
+          <button class="swatch" data-color="#dc2626" style="background:#dc2626" title="Red Pen"></button>
+          <button class="swatch" data-color="#15803d" style="background:#15803d" title="Forest Green"></button>
+        </div>
+
+        <!-- Stroke Sizes -->
+        <div class="tool-group">
+          <button class="size-dot-btn" data-size="2.2" title="Fine"><span class="size-dot" style="width:5px;height:5px"></span></button>
+          <button class="size-dot-btn active" data-size="3.6" title="Medium"><span class="size-dot" style="width:8px;height:8px"></span></button>
+          <button class="size-dot-btn" data-size="5.8" title="Bold"><span class="size-dot" style="width:12px;height:12px"></span></button>
+        </div>
+
+        <!-- Pen / Highlighter / Eraser -->
+        <div class="tool-group">
+          <button class="tool-btn active" data-tool="pen" data-i18n="toolPen">✏️ 钢笔</button>
+          <button class="tool-btn" data-tool="highlighter" data-i18n="toolHi">🖍️ 荧光</button>
+          <button class="tool-btn" data-tool="eraser" data-i18n="toolErase">🧹 橡皮</button>
+        </div>
+
+        <!-- Paper Templates -->
+        <div class="tool-group">
+          <button class="tool-btn active" data-paper="dot" title="Dot Grid" data-i18n="paperDot">点阵</button>
+          <button class="tool-btn" data-paper="grid" title="Coordinate Grid" data-i18n="paperGrid">方格</button>
+          <button class="tool-btn" data-paper="ruled" title="Ruled" data-i18n="paperRuled">横线</button>
+          <button class="tool-btn" data-paper="blank" title="Blank" data-i18n="paperBlank">空白</button>
+        </div>
+
+        <!-- Palm Rejection Mode -->
+        <div class="tool-group">
+          <button id="pencilOnlyBtn" class="tool-btn active" title="Reject finger touches while writing with Apple Pencil"></button>
+        </div>
+
+        <!-- Undo / Redo / Clear -->
+        <div class="tool-group">
+          <button id="undoBtn" class="tool-btn" title="Undo">↶</button>
+          <button id="redoBtn" class="tool-btn" title="Redo">↷</button>
+          <button id="clearBtn" class="tool-btn" title="Clear current page" data-i18n="clearPage">清页</button>
+        </div>
+      </div>
+
+      <div id="canvasStage" class="canvas-stage">
+        <canvas id="paperLayer"></canvas>
+        <canvas id="pad"></canvas>
+        <div id="canvasWatermark" class="canvas-watermark"></div>
+      </div>
+
+      <div class="bottombar">
+        <div class="page-controls">
+          <button id="prevPageBtn" class="btn">←</button>
+          <span id="pageIndicator" class="page-indicator">1 / 1</span>
+          <button id="nextPageBtn" class="btn">→</button>
+          <button id="addPageBtn" class="btn btn-soft" data-i18n="addPage">+ 加一页</button>
+        </div>
+        <input id="noteInput" class="note-input" type="text" placeholder="可选：给 AI 留一句话（例如：第 2 问不太确定）" />
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Mistake Notebook Drawer -->
+<div id="drawerBackdrop" class="drawer-backdrop">
+  <div class="drawer" onclick="event.stopPropagation()">
+    <div class="drawer-head">
+      <h2 data-i18n="mistakeTitle">错题与待复习清单</h2>
+      <button id="closeDrawerBtn" class="btn">✕</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+    <div class="drawer-foot">
+      <span style="font-size:12px;color:var(--muted)" data-i18n="exportHint">含全部原题、手写扫描图与批改</span>
+      <a id="exportLink" class="btn btn-primary" href="/api/export" download="draftcast_review.md" data-i18n="exportBtn">导出 Markdown 复习册</a>
+    </div>
+  </div>
+</div>
+
+<!-- Fullscreen Handwriting Lightbox -->
+<div id="lightbox" class="lightbox">
+  <img id="lightboxImg" alt="Zoomed handwriting" />
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(() => {
+  // ==================== i18n ====================
+  const I18N = {
+    zh: {
+      hidePanel: "收起题目",
+      showPanel: "展开题目",
+      mistakes: "错题本",
+      submit: "提交手写批改",
+      submitting: "正在上传…",
+      hintSummary: "💡 思路提示 / 公式速查",
+      aiFeedback: "AI 红笔批改",
+      aiReviewing: "AI 正在阅读你的手写步骤并批改…",
+      aiAnswering: "AI 正在回答你的追问…",
+      compareInk: "查看本次提交的手写原图（点击放大）",
+      askTitle: "原地追问（支持 iPad 语音听写）",
+      askPlaceholder: "哪一步没懂？直接问 AI…",
+      askBtn: "发送",
+      toolPen: "✏️ 钢笔",
+      toolHi: "🖍️ 荧光",
+      toolErase: "🧹 橡皮",
+      paperDot: "点阵",
+      paperGrid: "方格",
+      paperRuled: "横线",
+      paperBlank: "空白",
+      pencilOn: "✏️ 仅 Pencil",
+      pencilOff: "🖱️ 笔+触控",
+      clearPage: "清页",
+      addPage: "+ 加一页",
+      notePlaceholder: "可选：给 AI 留一句话（例如：第 2 问不太确定）",
+      mistakeTitle: "错题与待复习清单",
+      noMistakes: "太棒了！目前没有待复习错题。",
+      exportHint: "含原题、手写扫描与 AI 批改",
+      exportBtn: "导出 Markdown 复习册",
+      live: "实时已连线",
+      offline: "重连中…",
+      waiting: "等待 AI 批改…",
+      mastered: "✅ 已掌握",
+      needs_review: "⚠️ 需复盘",
+      retry: "❌ 建议重做",
+      emptyCanvasToast: "当前画板还是空白，先写几笔再提交吧",
+      submittedToast: "已发送给 AI，请稍候查看红笔批改",
+      questionSentToast: "追问已发给 AI，请稍候",
+      jumpToProblem: "跳到此题重练",
+      watermarkPencil: "Apple Pencil 压感已开启 · 防手掌误触",
+      watermarkDesktop: "桌面/触控模式 · 鼠标或手指均可书写",
+    },
+    en: {
+      hidePanel: "Hide Problem",
+      showPanel: "Show Problem",
+      mistakes: "Mistakes",
+      submit: "Submit Ink",
+      submitting: "Uploading…",
+      hintSummary: "💡 Hint / Formula Sheet",
+      aiFeedback: "AI Red-Pen Grading",
+      aiReviewing: "AI is inspecting your handwritten steps…",
+      aiAnswering: "AI is answering your question…",
+      compareInk: "Inspect submitted handwriting (tap to zoom)",
+      askTitle: "Follow-up Question (supports iPad dictation)",
+      askPlaceholder: "Stuck on a step? Ask your AI tutor…",
+      askBtn: "Ask",
+      toolPen: "✏️ Pen",
+      toolHi: "🖍️ Highlight",
+      toolErase: "🧹 Eraser",
+      paperDot: "Dots",
+      paperGrid: "Grid",
+      paperRuled: "Ruled",
+      paperBlank: "Blank",
+      pencilOn: "✏️ Pencil Only",
+      pencilOff: "🖱️ Pen + Touch",
+      clearPage: "Clear",
+      addPage: "+ Page",
+      notePlaceholder: "Optional note for AI (e.g. unsure about step 2)",
+      mistakeTitle: "Mistake Notebook",
+      noMistakes: "All clear! No mistakes queued for review.",
+      exportHint: "Includes problems, scans & critiques",
+      exportBtn: "Export Markdown",
+      live: "Live SSE",
+      offline: "Reconnecting…",
+      waiting: "AI Grading…",
+      mastered: "✅ Mastered",
+      needs_review: "⚠️ Needs Review",
+      retry: "❌ Retry",
+      emptyCanvasToast: "Canvas is blank — write your steps before submitting.",
+      submittedToast: "Handwriting sent to AI for grading!",
+      questionSentToast: "Follow-up sent to AI!",
+      jumpToProblem: "Practice Again",
+      watermarkPencil: "Apple Pencil Pressure Ink · Palm Rejection ON",
+      watermarkDesktop: "Pointer + Touch Mode · Draw with mouse or stylus",
+    },
+  };
+
+  const urlParams = new URLSearchParams(location.search);
+  const TOKEN = urlParams.get("token") || "";
+  const DESKTOP_MODE = urlParams.get("desktop") === "1";
+
+  let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+  const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+
+  function applyI18n() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (key) el.textContent = t(key);
+    });
+    document.getElementById("langBtn").textContent = lang === "zh" ? "EN" : "中文";
+    document.getElementById("askInput").placeholder = t("askPlaceholder");
+    document.getElementById("noteInput").placeholder = t("notePlaceholder");
+    document.getElementById("togglePanelBtn").querySelector("span").textContent =
+      document.getElementById("leftPane").classList.contains("hidden") ? t("showPanel") : t("hidePanel");
+    updatePencilButton();
+    renderStatus();
+    if (appState) {
+      renderFeedback(appState);
+      renderMistakes(appState.mistakes || []);
+    }
+  }
+
+  function apiUrl(path) {
+    if (!TOKEN) return path;
+    return path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN);
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+  }
+
+  // ==================== Markdown + KaTeX Renderer ====================
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function renderMathText(raw) {
+    if (!raw) return "";
+    const placeholders = [];
+    const stash = (html) => {
+      const idx = placeholders.length;
+      placeholders.push(html);
+      return `\u0000MATH${idx}\u0000`;
+    };
+
+    let src = String(raw);
+
+    // 1. Stash fenced code blocks first so $ inside code isn't touched
+    src = src.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, _lang, code) =>
+      stash(`<pre><code>${escapeHtml(code.trimEnd())}</code></pre>`)
+    );
+
+    // 2. Display math $$...$$
+    src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+      if (window.katex) {
+        try {
+          return stash(window.katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false }));
+        } catch {}
+      }
+      return stash(`<pre><code>${escapeHtml(tex.trim())}</code></pre>`);
+    });
+
+    // 3. Inline math $...$
+    src = src.replace(/(^|[^\\])\$([^\n$]+?)\$/g, (m, pre, tex) => {
+      if (window.katex) {
+        try {
+          return pre + stash(window.katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false }));
+        } catch {}
+      }
+      return pre + stash(`<code>${escapeHtml(tex.trim())}</code>`);
+    });
+
+    // 4. Inline code `...`
+    src = src.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code>${escapeHtml(code)}</code>`));
+
+    // Escape remaining HTML safely
+    src = escapeHtml(src);
+
+    // Bold & italic
+    src = src.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    src = src.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+
+    // Split paragraphs & lists
+    const lines = src.split("\n");
+    const out = [];
+    let inUl = false;
+    let inOl = false;
+
+    const closeLists = () => {
+      if (inUl) { out.push("</ul>"); inUl = false; }
+      if (inOl) { out.push("</ol>"); inOl = false; }
+    };
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        closeLists();
+        continue;
+      }
+      const ulMatch = trimmed.match(/^[-*]\s+(.*)$/);
+      const olMatch = trimmed.match(/^\d+\.\s+(.*)$/);
+      const bqMatch = trimmed.match(/^&gt;\s?(.*)$/);
+      if (ulMatch) {
+        if (inOl) { out.push("</ol>"); inOl = false; }
+        if (!inUl) { out.push("<ul>"); inUl = true; }
+        out.push(`<li>${ulMatch[1]}</li>`);
+      } else if (olMatch) {
+        if (inUl) { out.push("</ul>"); inUl = false; }
+        if (!inOl) { out.push("<ol>"); inOl = true; }
+        out.push(`<li>${olMatch[1]}</li>`);
+      } else if (bqMatch) {
+        closeLists();
+        out.push(`<blockquote>${bqMatch[1]}</blockquote>`);
+      } else {
+        closeLists();
+        out.push(`<p>${trimmed}</p>`);
+      }
+    }
+    closeLists();
+
+    let html = out.join("");
+    html = html.replace(/\u0000MATH(\d+)\u0000/g, (_, idx) => placeholders[Number(idx)] || "");
+    return html;
+  }
+
+  // ==================== Vector Ink Canvas Engine ====================
+  const paperCanvas = document.getElementById("paperLayer");
+  const paperCtx = paperCanvas.getContext("2d");
+  const canvas = document.getElementById("pad");
+  const ctx = canvas.getContext("2d");
+  const stage = document.getElementById("canvasStage");
+
+  const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+  let pencilOnly = DESKTOP_MODE ? false : isTouchDevice;
+
+  let currentTool = "pen"; // pen | highlighter | eraser
+  let currentColor = "#0f172a";
+  let currentSize = 3.6;
+  let currentPaper = "dot"; // dot | grid | ruled | blank
+
+  // Per-problem multi-page vector stroke storage
+  // pages = [ { strokes: [ { tool, color, size, points: [[x,y,p], ...] } ], redo: [] } ]
+  let pages = [{ strokes: [], redo: [] }];
+  let pageIndex = 0;
+  let activeProblemId = "";
+  let activeStroke = null;
+  let activePointerId = null;
+
+  function storageKey(pid) {
+    return `draftcast_ink_v1_${pid || "default"}`;
+  }
+
+  function saveDraftLocal() {
+    if (!activeProblemId) return;
+    try {
+      const compact = pages.map((pg) => ({
+        strokes: pg.strokes.map((st) => ({
+          tool: st.tool,
+          color: st.color,
+          size: st.size,
+          points: st.points.map((pt) => [
+            Math.round(pt[0] * 10) / 10,
+            Math.round(pt[1] * 10) / 10,
+            Math.round(pt[2] * 100) / 100,
+          ]),
+        })),
+      }));
+      localStorage.setItem(storageKey(activeProblemId), JSON.stringify(compact));
+    } catch {}
+  }
+
+  function loadDraftLocal(pid) {
+    activeProblemId = pid;
+    pageIndex = 0;
+    try {
+      const raw = localStorage.getItem(storageKey(pid));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          pages = parsed.map((pg) => ({ strokes: pg.strokes || [], redo: [] }));
+          updatePageControls();
+          redraw();
+          return;
+        }
+      }
+    } catch {}
+    pages = [{ strokes: [], redo: [] }];
+    updatePageControls();
+    redraw();
+  }
+
+  function resizeCanvas() {
+    const rect = stage.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const pw = Math.max(1, Math.floor(rect.width * dpr));
+    const ph = Math.max(1, Math.floor(rect.height * dpr));
+    paperCanvas.width = pw;
+    paperCanvas.height = ph;
+    paperCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.width = pw;
+    canvas.height = ph;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redrawPaper();
+    redraw();
+  }
+
+  function redrawPaper() {
+    const rect = stage.getBoundingClientRect();
+    drawPaper(paperCtx, rect.width, rect.height, currentPaper);
+  }
+
+  function drawPaper(targetCtx, width, height, paper) {
+    targetCtx.save();
+    targetCtx.fillStyle = "#ffffff";
+    targetCtx.fillRect(0, 0, width, height);
+
+    if (paper === "dot") {
+      targetCtx.fillStyle = "#cbd5e1";
+      const step = 24;
+      for (let y = step; y < height; y += step) {
+        for (let x = step; x < width; x += step) {
+          targetCtx.beginPath();
+          targetCtx.arc(x, y, 1.05, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
+      }
+    } else if (paper === "grid") {
+      targetCtx.strokeStyle = "#e2e8f0";
+      targetCtx.lineWidth = 0.85;
+      const step = 26;
+      targetCtx.beginPath();
+      for (let x = step; x < width; x += step) {
+        targetCtx.moveTo(x, 0);
+        targetCtx.lineTo(x, height);
+      }
+      for (let y = step; y < height; y += step) {
+        targetCtx.moveTo(0, y);
+        targetCtx.lineTo(width, y);
+      }
+      targetCtx.stroke();
+    } else if (paper === "ruled") {
+      targetCtx.strokeStyle = "#e2e8f0";
+      targetCtx.lineWidth = 1;
+      const step = 34;
+      targetCtx.beginPath();
+      for (let y = 44; y < height; y += step) {
+        targetCtx.moveTo(18, y);
+        targetCtx.lineTo(width - 18, y);
+      }
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
+  }
+
+  function drawStroke(targetCtx, stroke) {
+    const pts = stroke.points;
+    if (!pts || pts.length === 0) return;
+
+    targetCtx.save();
+    targetCtx.lineCap = "round";
+    targetCtx.lineJoin = "round";
+
+    if (stroke.tool === "eraser") {
+      targetCtx.globalCompositeOperation = "destination-out";
+      targetCtx.strokeStyle = "rgba(0,0,0,1)";
+      targetCtx.fillStyle = "rgba(0,0,0,1)";
+      targetCtx.globalAlpha = 1.0;
+    } else if (stroke.tool === "highlighter") {
+      targetCtx.globalCompositeOperation = "source-over";
+      targetCtx.strokeStyle = stroke.color;
+      targetCtx.fillStyle = stroke.color;
+      targetCtx.globalAlpha = 0.24;
+    } else {
+      targetCtx.globalCompositeOperation = "source-over";
+      targetCtx.strokeStyle = stroke.color;
+      targetCtx.fillStyle = stroke.color;
+      targetCtx.globalAlpha = 1.0;
+    }
+
+    const baseWidth =
+      stroke.tool === "eraser"
+        ? stroke.size * 5.2
+        : stroke.tool === "highlighter"
+        ? stroke.size * 4.5
+        : stroke.size;
+
+    if (pts.length === 1) {
+      const [x, y, p] = pts[0];
+      const r = Math.max(0.8, (baseWidth * (0.55 + 0.75 * p)) / 2);
+      targetCtx.beginPath();
+      targetCtx.arc(x, y, r, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+      return;
+    }
+
+    // Smooth quadratic midpoint spline with gentle pressure response
+    for (let i = 1; i < pts.length; i++) {
+      const prev = pts[i - 1];
+      const curr = pts[i];
+      const next = pts[Math.min(i + 1, pts.length - 1)];
+
+      const mid1x = i === 1 ? prev[0] : (prev[0] + curr[0]) / 2;
+      const mid1y = i === 1 ? prev[1] : (prev[1] + curr[1]) / 2;
+      const mid2x = i === pts.length - 1 ? curr[0] : (curr[0] + next[0]) / 2;
+      const mid2y = i === pts.length - 1 ? curr[1] : (curr[1] + next[1]) / 2;
+
+      const p = stroke.tool === "pen" ? (0.58 + 0.72 * curr[2]) : 1.0;
+      targetCtx.lineWidth = Math.max(0.9, baseWidth * p);
+      targetCtx.beginPath();
+      targetCtx.moveTo(mid1x, mid1y);
+      targetCtx.quadraticCurveTo(curr[0], curr[1], mid2x, mid2y);
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
+  }
+
+  function redraw() {
+    const rect = stage.getBoundingClientRect();
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    const pg = pages[pageIndex];
+    if (!pg) return;
+    for (const s of pg.strokes) {
+      drawStroke(ctx, s);
+    }
+    if (activeStroke) {
+      drawStroke(ctx, activeStroke);
+    }
+  }
+
+  function pointerAllowed(e) {
+    if (pencilOnly) {
+      return e.pointerType === "pen";
+    }
+    return true;
+  }
+
+  function getPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let p = typeof e.pressure === "number" && e.pressure > 0 ? e.pressure : 0.5;
+    if (e.pointerType !== "pen") p = 0.52;
+    return [x, y, Math.min(1, Math.max(0.15, p))];
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!pointerAllowed(e)) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    activePointerId = e.pointerId;
+    activeStroke = {
+      tool: currentTool,
+      color: currentColor,
+      size: currentSize,
+      points: [getPoint(e)],
+    };
+    redraw();
+  }, { passive: false });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!activeStroke || e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    const coalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
+    const events = coalesced.length ? coalesced : [e];
+    for (const ev of events) {
+      const pt = getPoint(ev);
+      const last = activeStroke.points[activeStroke.points.length - 1];
+      const dx = pt[0] - last[0];
+      const dy = pt[1] - last[1];
+      if (dx * dx + dy * dy >= 1.6) {
+        activeStroke.points.push(pt);
+      }
+    }
+    redraw();
+  }, { passive: false });
+
+  function finishStroke(e) {
+    if (!activeStroke || e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    const pg = pages[pageIndex];
+    pg.strokes.push(activeStroke);
+    if (pg.strokes.length > 600) {
+      // Keep generous history
+    }
+    pg.redo = [];
+    activeStroke = null;
+    activePointerId = null;
+    redraw();
+    saveDraftLocal();
+  }
+
+  canvas.addEventListener("pointerup", finishStroke, { passive: false });
+  canvas.addEventListener("pointercancel", finishStroke, { passive: false });
+
+  // Block iPadOS accidental double-tap zoom & long-press callouts on the canvas stage
+  ["touchstart", "touchmove", "gesturestart", "dblclick", "contextmenu"].forEach((evName) => {
+    stage.addEventListener(evName, (e) => {
+      if (e.target === canvas) e.preventDefault();
+    }, { passive: false });
+  });
+
+  function renderPageToPngDataUrl(pg) {
+    const rect = stage.getBoundingClientRect();
+    const w = Math.max(640, Math.round(rect.width));
+    const h = Math.max(480, Math.round(rect.height));
+    const scale = 1.6;
+    const out = document.createElement("canvas");
+    out.width = Math.round(w * scale);
+    out.height = Math.round(h * scale);
+    const octx = out.getContext("2d");
+    octx.scale(scale, scale);
+    drawPaper(octx, w, h, currentPaper === "blank" ? "blank" : "dot");
+
+    const ink = document.createElement("canvas");
+    ink.width = out.width;
+    ink.height = out.height;
+    const ictx = ink.getContext("2d");
+    ictx.scale(scale, scale);
+    for (const s of pg.strokes) {
+      drawStroke(ictx, s);
+    }
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.drawImage(ink, 0, 0);
+    return out.toDataURL("image/png");
+  }
+
+  // ==================== Toolbar Bindings ====================
+  document.querySelectorAll(".swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".swatch").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentColor = btn.dataset.color;
+      if (currentTool === "eraser") {
+        setTool("pen");
+      }
+    });
+  });
+
+  document.querySelectorAll(".size-dot-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".size-dot-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentSize = Number(btn.dataset.size);
+    });
+  });
+
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll("[data-tool]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tool === tool);
+    });
+  }
+
+  document.querySelectorAll("[data-tool]").forEach((btn) => {
+    btn.addEventListener("click", () => setTool(btn.dataset.tool));
+  });
+
+  document.querySelectorAll("[data-paper]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentPaper = btn.dataset.paper;
+      document.querySelectorAll("[data-paper]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.paper === currentPaper);
+      });
+      redrawPaper();
+    });
+  });
+
+  function updatePencilButton() {
+    const btn = document.getElementById("pencilOnlyBtn");
+    btn.classList.toggle("active", pencilOnly);
+    btn.textContent = pencilOnly ? t("pencilOn") : t("pencilOff");
+    document.getElementById("canvasWatermark").textContent = pencilOnly
+      ? t("watermarkPencil")
+      : t("watermarkDesktop");
+  }
+
+  document.getElementById("pencilOnlyBtn").addEventListener("click", () => {
+    pencilOnly = !pencilOnly;
+    updatePencilButton();
+  });
+
+  document.getElementById("undoBtn").addEventListener("click", () => {
+    const pg = pages[pageIndex];
+    if (pg.strokes.length > 0) {
+      pg.redo.push(pg.strokes.pop());
+      redraw();
+      saveDraftLocal();
+    }
+  });
+
+  document.getElementById("redoBtn").addEventListener("click", () => {
+    const pg = pages[pageIndex];
+    if (pg.redo.length > 0) {
+      pg.strokes.push(pg.redo.pop());
+      redraw();
+      saveDraftLocal();
+    }
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    const pg = pages[pageIndex];
+    if (pg.strokes.length === 0) return;
+    pg.strokes = [];
+    pg.redo = [];
+    redraw();
+    saveDraftLocal();
+  });
+
+  function updatePageControls() {
+    document.getElementById("pageIndicator").textContent = `${pageIndex + 1} / ${pages.length}`;
+    document.getElementById("prevPageBtn").disabled = pageIndex === 0;
+    document.getElementById("nextPageBtn").disabled = pageIndex >= pages.length - 1;
+  }
+
+  document.getElementById("prevPageBtn").addEventListener("click", () => {
+    if (pageIndex > 0) {
+      pageIndex--;
+      updatePageControls();
+      redraw();
+    }
+  });
+  document.getElementById("nextPageBtn").addEventListener("click", () => {
+    if (pageIndex < pages.length - 1) {
+      pageIndex++;
+      updatePageControls();
+      redraw();
+    }
+  });
+  document.getElementById("addPageBtn").addEventListener("click", () => {
+    pages.push({ strokes: [], redo: [] });
+    pageIndex = pages.length - 1;
+    updatePageControls();
+    redraw();
+    saveDraftLocal();
+  });
+
+  // ==================== Split-Pane Resizer & Toggle ====================
+  const leftPane = document.getElementById("leftPane");
+  const divider = document.getElementById("divider");
+
+  document.getElementById("togglePanelBtn").addEventListener("click", () => {
+    const hidden = leftPane.classList.toggle("hidden");
+    divider.classList.toggle("hidden", hidden);
+    document.getElementById("togglePanelBtn").querySelector("span").textContent =
+      hidden ? t("showPanel") : t("hidePanel");
+    requestAnimationFrame(resizeCanvas);
+  });
+
+  let resizing = false;
+  divider.addEventListener("pointerdown", (e) => {
+    resizing = true;
+    divider.classList.add("dragging");
+    divider.setPointerCapture(e.pointerId);
+  });
+  divider.addEventListener("pointermove", (e) => {
+    if (!resizing) return;
+    const newW = Math.max(280, Math.min(window.innerWidth * 0.58, e.clientX));
+    document.documentElement.style.setProperty("--panel-w", `${newW}px`);
+    resizeCanvas();
+  });
+  divider.addEventListener("pointerup", () => {
+    resizing = false;
+    divider.classList.remove("dragging");
+  });
+
+  // ==================== App State & Live SSE Sync ====================
+  let appState = null;
+  let sseConnected = false;
+  let lastAppliedVersion = -1;
+
+  function renderStatus() {
+    const pill = document.getElementById("statusPill");
+    const txt = document.getElementById("statusText");
+    pill.classList.remove("live", "waiting");
+    if (appState && (appState.status === "submitted" || appState.status === "questioning")) {
+      pill.classList.add("waiting");
+      txt.textContent = t("waiting");
+    } else if (sseConnected) {
+      pill.classList.add("live");
+      txt.textContent = t("live");
+    } else {
+      txt.textContent = t("offline");
+    }
+  }
+
+  function renderProblemsSelect(state) {
+    const sel = document.getElementById("problemSelect");
+    const probs = state.problems || [];
+    const mastery = state.mastery || {};
+    sel.innerHTML = "";
+    for (const p of probs) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      const m = mastery[p.id];
+      const prefix = m === "mastered" ? "✅ " : m === "retry" ? "❌ " : m === "needs_review" ? "⚠️ " : "";
+      opt.textContent = `${prefix}[${p.id}] ${p.title}`;
+      sel.appendChild(opt);
+    }
+    if (activeProblemId && probs.some((p) => p.id === activeProblemId)) {
+      sel.value = activeProblemId;
+    }
+  }
+
+  function renderActiveProblem(state) {
+    const probs = state.problems || [];
+    const prob = probs.find((p) => p.id === activeProblemId) || probs[0];
+    if (!prob) {
+      document.getElementById("problemTitle").textContent = "Waiting for AI to cast a problem…";
+      document.getElementById("problemBody").innerHTML = "";
+      return;
+    }
+
+    const meta = document.getElementById("problemMeta");
+    meta.innerHTML = "";
+    if (prob.level) {
+      const s = document.createElement("span");
+      s.className = "tag";
+      s.textContent = prob.level;
+      meta.appendChild(s);
+    }
+    if (prob.points) {
+      const s = document.createElement("span");
+      s.className = "tag neutral";
+      s.textContent = `${prob.points} pts`;
+      meta.appendChild(s);
+    }
+    const m = (state.mastery || {})[prob.id];
+    if (m) {
+      const s = document.createElement("span");
+      s.className = `tag ${m}`;
+      s.textContent = t(m);
+      meta.appendChild(s);
+    }
+    for (const tg of prob.tags || []) {
+      const s = document.createElement("span");
+      s.className = "tag neutral";
+      s.textContent = `#${tg}`;
+      meta.appendChild(s);
+    }
+
+    document.getElementById("problemTitle").textContent = prob.title;
+    const subEl = document.getElementById("problemSubtitle");
+    if (prob.subtitle) {
+      subEl.style.display = "block";
+      subEl.textContent = prob.subtitle;
+    } else {
+      subEl.style.display = "none";
+    }
+
+    const diagEl = document.getElementById("problemDiagram");
+    if (prob.diagram_svg) {
+      diagEl.style.display = "block";
+      diagEl.innerHTML = prob.diagram_svg;
+    } else {
+      diagEl.style.display = "none";
+      diagEl.innerHTML = "";
+    }
+
+    document.getElementById("problemBody").innerHTML = renderMathText(prob.body);
+
+    const hintBox = document.getElementById("hintBox");
+    if (prob.hint) {
+      hintBox.style.display = "block";
+      document.getElementById("hintBody").innerHTML = renderMathText(prob.hint);
+    } else {
+      hintBox.style.display = "none";
+    }
+  }
+
+  function renderFeedback(state) {
+    const card = document.getElementById("feedbackCard");
+    const fb = state.feedback;
+    const status = state.status;
+
+    card.classList.remove("mastered", "needs_review", "retry", "waiting");
+
+    if (status === "submitted" || status === "questioning") {
+      card.style.display = "block";
+      card.classList.add("waiting");
+      document.getElementById("fbTitle").textContent =
+        status === "questioning" ? t("aiAnswering") : t("aiReviewing");
+      document.getElementById("fbScore").style.display = "none";
+      document.getElementById("fbMastery").style.display = "none";
+      document.getElementById("fbSummary").innerHTML = "";
+      document.getElementById("fbSteps").innerHTML = "";
+      document.getElementById("fbSubPreview").style.display = "none";
+      return;
+    }
+
+    if (!fb) {
+      card.style.display = "none";
+      return;
+    }
+
+    card.style.display = "block";
+    if (fb.mastery) card.classList.add(fb.mastery);
+    document.getElementById("fbTitle").textContent = `${t("aiFeedback")} · ${fb.problem_id}`;
+
+    const scoreEl = document.getElementById("fbScore");
+    scoreEl.style.display = fb.score ? "inline-block" : "none";
+    scoreEl.textContent = fb.score || "";
+
+    const mEl = document.getElementById("fbMastery");
+    if (fb.mastery) {
+      mEl.style.display = "inline-block";
+      mEl.className = `tag ${fb.mastery}`;
+      mEl.textContent = t(fb.mastery);
+    } else {
+      mEl.style.display = "none";
+    }
+
+    document.getElementById("fbSummary").innerHTML = renderMathText(fb.summary || "");
+
+    const stepsEl = document.getElementById("fbSteps");
+    stepsEl.innerHTML = "";
+    const icons = { ok: "✅", wrong: "❌", warn: "⚠️", info: "💡" };
+    for (const st of fb.steps || []) {
+      const div = document.createElement("div");
+      div.className = `step-item ${st.status || "info"}`;
+      div.innerHTML = `<div class="step-label"><span>${icons[st.status] || "•"}</span><span>${escapeHtml(st.label)}</span></div>` +
+        `<div class="md-content">${renderMathText(st.detail)}</div>`;
+      stepsEl.appendChild(div);
+    }
+
+    const prevBox = document.getElementById("fbSubPreview");
+    if (fb.submission_url) {
+      prevBox.style.display = "block";
+      const img = document.getElementById("fbSubImg");
+      img.src = apiUrl(fb.submission_url);
+    } else {
+      prevBox.style.display = "none";
+    }
+  }
+
+  function renderMistakes(mistakes) {
+    const badge = document.getElementById("mistakeCount");
+    badge.style.display = mistakes.length > 0 ? "inline-flex" : "none";
+    badge.textContent = String(mistakes.length);
+
+    const body = document.getElementById("drawerBody");
+    if (!mistakes.length) {
+      body.innerHTML = `<p style="color:var(--muted);text-align:center;margin-top:40px">${t("noMistakes")}</p>`;
+      return;
+    }
+    body.innerHTML = "";
+    for (const m of mistakes) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="problem-meta">
+          <span class="tag ${m.mastery}">${t(m.mastery)}</span>
+          ${m.score ? `<span class="tag neutral">${escapeHtml(m.score)}</span>` : ""}
+        </div>
+        <div style="font-weight:700;margin-bottom:6px">[${escapeHtml(m.problem_id)}] ${escapeHtml(m.title)}</div>
+        <div class="md-content" style="font-size:13px;margin-bottom:8px">${renderMathText(m.summary)}</div>
+        ${m.submission_url ? `<img src="${apiUrl(m.submission_url)}" style="width:100%;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;cursor:zoom-in" class="mistake-img" />` : ""}
+        <button class="btn btn-soft jump-btn" data-pid="${escapeHtml(m.problem_id)}">${t("jumpToProblem")}</button>
+      `;
+      body.appendChild(card);
+    }
+
+    body.querySelectorAll(".mistake-img").forEach((img) => {
+      img.addEventListener("click", () => openLightbox(img.src));
+    });
+    body.querySelectorAll(".jump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectProblem(btn.dataset.pid);
+        document.getElementById("drawerBackdrop").classList.remove("open");
+      });
+    });
+  }
+
+  function applyState(state) {
+    appState = state;
+    if (state.version === lastAppliedVersion && activeProblemId) {
+      renderStatus();
+      return;
+    }
+    lastAppliedVersion = state.version;
+
+    const probs = state.problems || [];
+    const targetPid = state.current_problem_id || (probs[0] && probs[0].id) || "";
+
+    if (!activeProblemId || (state.force_problem_sync && targetPid && targetPid !== activeProblemId)) {
+      loadDraftLocal(targetPid);
+    }
+
+    renderProblemsSelect(state);
+    renderActiveProblem(state);
+    renderFeedback(state);
+    renderMistakes(state.mistakes || []);
+    renderStatus();
+  }
+
+  async function selectProblem(pid) {
+    if (!pid) return;
+    loadDraftLocal(pid);
+    if (appState) {
+      renderProblemsSelect(appState);
+      renderActiveProblem(appState);
+    }
+    try {
+      await fetch(apiUrl("/api/select"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ problem_id: pid }),
+      });
+    } catch {}
+  }
+
+  document.getElementById("problemSelect").addEventListener("change", (e) => {
+    selectProblem(e.target.value);
+  });
+
+  // ==================== Submit Handwriting & Follow-Up ====================
+  document.getElementById("submitBtn").addEventListener("click", async () => {
+    const nonEmptyPages = pages.filter((pg) => pg.strokes.length > 0);
+    if (!nonEmptyPages.length) {
+      showToast(t("emptyCanvasToast"));
+      return;
+    }
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.querySelector("span").textContent = t("submitting");
+
+    try {
+      const rendered = nonEmptyPages.map((pg) => renderPageToPngDataUrl(pg));
+      const probs = (appState && appState.problems) || [];
+      const curProb = probs.find((p) => p.id === activeProblemId);
+      const noteEl = document.getElementById("noteInput");
+      const res = await fetch(apiUrl("/api/submit"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          problem_id: activeProblemId || "P1",
+          problem_title: curProb ? curProb.title : "",
+          pages: rendered,
+          note: noteEl.value.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error("Submit failed");
+      noteEl.value = "";
+      showToast(t("submittedToast"));
+    } catch (err) {
+      showToast(`Error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.querySelector("span").textContent = t("submit");
+    }
+  });
+
+  async function sendQuestion() {
+    const inp = document.getElementById("askInput");
+    const q = inp.value.trim();
+    if (!q) return;
+    const btn = document.getElementById("askBtn");
+    btn.disabled = true;
+    try {
+      const res = await fetch(apiUrl("/api/ask"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ problem_id: activeProblemId || "P1", question: q }),
+      });
+      if (!res.ok) throw new Error("Ask failed");
+      inp.value = "";
+      showToast(t("questionSentToast"));
+    } catch (err) {
+      showToast(`Error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById("askBtn").addEventListener("click", sendQuestion);
+  document.getElementById("askInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendQuestion();
+  });
+
+  // ==================== Drawer, Lightbox & Language ====================
+  document.getElementById("mistakesBtn").addEventListener("click", () => {
+    document.getElementById("drawerBackdrop").classList.add("open");
+  });
+  document.getElementById("closeDrawerBtn").addEventListener("click", () => {
+    document.getElementById("drawerBackdrop").classList.remove("open");
+  });
+  document.getElementById("drawerBackdrop").addEventListener("click", () => {
+    document.getElementById("drawerBackdrop").classList.remove("open");
+  });
+  document.getElementById("exportLink").href = apiUrl("/api/export");
+
+  function openLightbox(src) {
+    document.getElementById("lightboxImg").src = src;
+    document.getElementById("lightbox").classList.add("open");
+  }
+  document.getElementById("fbSubImg").addEventListener("click", (e) => openLightbox(e.target.src));
+  document.getElementById("lightbox").addEventListener("click", () => {
+    document.getElementById("lightbox").classList.remove("open");
+  });
+
+  document.getElementById("langBtn").addEventListener("click", () => {
+    lang = lang === "zh" ? "en" : "zh";
+    applyI18n();
+  });
+
+  // ==================== SSE Connection with Auto-Fallback ====================
+  function connectSSE() {
+    const es = new EventSource(apiUrl("/api/events"));
+    es.addEventListener("state", (ev) => {
+      sseConnected = true;
+      try {
+        applyState(JSON.parse(ev.data));
+      } catch {}
+    });
+    es.onopen = () => {
+      sseConnected = true;
+      renderStatus();
+    };
+    es.onerror = () => {
+      sseConnected = false;
+      renderStatus();
+    };
+  }
+
+  async function fetchInitialState() {
+    try {
+      const res = await fetch(apiUrl("/api/state"));
+      if (res.ok) applyState(await res.json());
+    } catch {}
+  }
+
+  // Wait for KaTeX deferred load to re-render math cleanly once ready
+  window.addEventListener("load", () => {
+    resizeCanvas();
+    if (appState) {
+      renderActiveProblem(appState);
+      renderFeedback(appState);
+    }
+  });
+  window.addEventListener("resize", () => requestAnimationFrame(resizeCanvas));
+
+  applyI18n();
+  resizeCanvas();
+  fetchInitialState();
+  connectSSE();
+})();
+</script>
+</body>
+</html>

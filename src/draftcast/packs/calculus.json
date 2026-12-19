@@ -1,0 +1,26 @@
+{
+  "title": "Calculus & Differential Equations — Sketchbook Pack",
+  "description": "Step-by-step symbolic derivations ideal for Apple Pencil handwriting and KaTeX feedback.",
+  "problems": [
+    {
+      "id": "CALC-1",
+      "title": "Cyclic Integration by Parts",
+      "level": "Warmup · Integration",
+      "subtitle": "Show both integration-by-parts steps and solve algebraically for I.",
+      "points": 10,
+      "tags": ["integration", "ibp"],
+      "body": "Evaluate the indefinite integral:\n\n$$I = \\int e^{2x} \\cos(3x)\\,dx$$\n\nShow every substitution clearly and verify your final answer by differentiating.",
+      "hint": "Apply $\\int u\\,dv = uv - \\int v\\,du$ **twice** using the same choice strategy (e.g. $u = \\cos(3x)$ then $u = \\sin(3x)$) until $I$ reappears on the right-hand side."
+    },
+    {
+      "id": "CALC-2",
+      "title": "Second-Order Linear ODE with Resonance",
+      "level": "Intermediate · ODE",
+      "subtitle": "Watch out for overlap between homogeneous roots and forcing term!",
+      "points": 12,
+      "tags": ["ode", "characteristic-equation"],
+      "body": "Solve the initial value problem:\n\n$$y'' - 4y' + 4y = 6e^{2x}, \\qquad y(0) = 1,\\; y'(0) = 3$$\n\n1. Find the general solution $y_h(x)$ of the homogeneous equation.\n2. Determine the proper form of the particular solution $y_p(x)$ and solve for its coefficient.\n3. Apply the initial conditions to obtain the unique solution $y(x)$.",
+      "hint": "Characteristic equation: $r^2 - 4r + 4 = (r - 2)^2 = 0$ has a **double root** $r = 2$, so try $y_p(x) = A x^2 e^{2x}$."
+    }
+  ]
+}

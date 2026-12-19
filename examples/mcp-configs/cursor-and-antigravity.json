@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "draftcast": {
+      "command": "uvx",
+      "args": ["--from", "/path/to/draftcast", "draftcast", "mcp", "--port", "8765"]
+    }
+  }
+}

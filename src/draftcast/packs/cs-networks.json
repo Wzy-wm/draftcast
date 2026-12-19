@@ -1,0 +1,37 @@
+{
+  "title": "Computer Networks — Exam Drill Pack",
+  "description": "High-yield derivation problems covering RIP routing, IPv4 fragmentation, and Go-Back-N utilization.",
+  "problems": [
+    {
+      "id": "NET-1",
+      "title": "RIP Distance-Vector Update & Poisoned Reverse",
+      "level": "Level 1 · Routing",
+      "subtitle": "Handwrite the updated routing table and poisoned-reverse advertisement.",
+      "points": 10,
+      "tags": ["rip", "routing", "poisoned-reverse"],
+      "diagram_svg": "<svg viewBox='0 0 420 118' width='390' xmlns='http://www.w3.org/2000/svg'><g stroke='#334155' stroke-width='2'><line x1='76' y1='60' x2='186' y2='60'/><line x1='234' y1='60' x2='344' y2='60'/><line x1='210' y1='36' x2='210' y2='14'/></g><g font-family='-apple-system,sans-serif' font-size='13' font-weight='700' text-anchor='middle'><circle cx='54' cy='60' r='22' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='54' y='65' fill='#0f172a'>A</text><circle cx='210' cy='60' r='24' fill='#1d4ed8'/><text x='210' y='65' fill='#ffffff'>R</text><circle cx='366' cy='60' r='22' fill='#eff6ff' stroke='#1d4ed8' stroke-width='2'/><text x='366' y='65' fill='#0f172a'>B</text><rect x='184' y='2' width='52' height='22' rx='6' fill='#f8fafc' stroke='#64748b' stroke-width='1.5'/><text x='210' y='17' font-size='12' fill='#334155'>C</text></g><text x='130' y='52' font-size='11' fill='#64748b' text-anchor='middle'>cost = 1</text><text x='290' y='52' font-size='11' fill='#64748b' text-anchor='middle'>cost = 1</text><text x='210' y='105' font-size='11.5' fill='#475569' text-anchor='middle'>Router R receives RIP update from neighbor B</text></svg>",
+      "body": "Router $R$ runs **RIP** (hop count metric, $\\infty = 16$) with neighbors $A, B, C$.\n\n$R$'s current routing table is:\n- `N1`: $(3, A)$\n- `N2`: $(2, B)$\n- `N3`: $(6, C)$\n- `N4`: $(4, B)$\n\n$R$ receives an advertisement from neighbor **$B$**: `N1: 1`, `N2: 4`, `N3: 5`, `N5: 2`.\n\n1. Write $R$'s updated routing table (show the candidate distance $d_B + 1$ and update rule for each network).\n2. Under **Poisoned Reverse**, what distance does $R$ advertise back to neighbor **$B$** for `N1`–`N5`?",
+      "hint": "- Always add $1$ to neighbor $B$'s advertised distance: $d_{\\text{cand}} = \\min(d_B + 1, 16)$.\n- **Same next-hop ($B$)**: MUST update even if the new distance is larger!\n- **Different next-hop**: update only if $d_{\\text{cand}} < d_{\\text{old}}$.\n- **Poisoned Reverse**: if $R$'s route to `Ni` has next-hop $B$, advertise `16` back to $B$."
+    },
+    {
+      "id": "NET-2",
+      "title": "IPv4 Fragmentation & Offset Calculation",
+      "level": "Level 2 · Network Layer",
+      "subtitle": "Remember: payload per fragment must be a multiple of 8 bytes!",
+      "points": 12,
+      "tags": ["ipv4", "fragmentation", "mtu"],
+      "body": "An IPv4 datagram has a total length of **$3820\\text{ B}$** (standard $20\\text{ B}$ header, `DF = 0`, `ID = 42`). It must traverse a link with **$MTU = 1420\\text{ B}$**.\n\n1. How many fragments are produced?\n2. For each fragment, write a table listing:\n   - **Total Length** (bytes)\n   - **Payload Length** (bytes)\n   - **MF flag** (`0` or `1`)\n   - **Fragment Offset** (in 8-byte units)",
+      "hint": "- Original payload: $3820 - 20 = 3800\\text{ B}$.\n- Max payload per fragment: $\\lfloor (MTU - 20) / 8 \\rfloor \\times 8$.\n- Fragment Offset $= \\text{starting payload byte index} / 8$."
+    },
+    {
+      "id": "NET-3",
+      "title": "Go-Back-N Sliding Window Channel Utilization",
+      "level": "Level 3 · Data Link Layer",
+      "subtitle": "Combine transmission delay, RTT, and sequence-number bit width.",
+      "points": 12,
+      "tags": ["gbn", "sliding-window", "utilization"],
+      "body": "A full-duplex link runs **Go-Back-N (GBN)** with:\n- Bandwidth $R = 20\\text{ Mb/s}$\n- Frame length $L = 1500\\text{ B}$\n- One-way propagation delay $\\tau = 2.1\\text{ ms}$ (ignore ACK transmission time)\n- Sequence number field $= 3\\text{ bit}$, current window size $W = 5$\n\n1. Compute the single-frame transmission time $t_{\\text{tx}}$ and the current channel utilization $U(W=5)$.\n2. Without increasing the $3\\text{-bit}$ sequence field, what is the maximum GBN window $W_{\\max}$ and peak utilization?\n3. What is the **minimum** sequence-number bit width needed to achieve **$100\\%$** utilization?",
+      "hint": "- $t_{\\text{tx}} = \\dfrac{L \\times 8}{R}$ (watch units: Bytes vs bits, ms vs s).\n- Cycle time $= t_{\\text{tx}} + 2\\tau$, so $U = \\min\\left(1,\\; \\dfrac{W \\cdot t_{\\text{tx}}}{t_{\\text{tx}} + 2\\tau}\\right)$.\n- For $n$-bit GBN: $W_{\\max} = 2^n - 1$."
+    }
+  ]
+}

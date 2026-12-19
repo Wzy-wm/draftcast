@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "draftcast"
+version = "0.1.0"
+description = "Turn your iPad into a live AI handwriting desk — zero-install Apple Pencil canvas + bidirectional MCP tutor loop for AI coding agents."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+  { name = "DraftCast Contributors" }
+]
+keywords = [
+  "mcp",
+  "ipad",
+  "apple-pencil",
+  "handwriting",
+  "ai-tutor",
+  "claude-code",
+  "cursor",
+  "whiteboard",
+  "study",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Education",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Education",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = []
+
+[project.optional-dependencies]
+images = ["Pillow>=10.0.0"]
+dev = ["pytest>=8.0.0", "Pillow>=10.0.0"]
+
+[project.scripts]
+draftcast = "draftcast.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/YOUR_USERNAME/draftcast"
+Repository = "https://github.com/YOUR_USERNAME/draftcast"
+Issues = "https://github.com/YOUR_USERNAME/draftcast/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+draftcast = ["web/*", "packs/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
