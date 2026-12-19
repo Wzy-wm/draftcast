@@ -1251,7 +1251,9 @@
       secInterface: "界面",
       optLang: "界面语言",
       toastUndo: "↶ 已撤回",
+      toastUndoEmpty: "已到最初步骤",
       toastRedo: "↷ 已重做",
+      toastRedoEmpty: "没有可重做的笔迹",
       toastSwitchedEraser: "🧹 已切换为橡皮",
       toastSwitchedPen: "✏️ 已切回钢笔",
       toastSwitchedHi: "🖍️ 已切回荧光笔",
@@ -1317,7 +1319,9 @@
       secInterface: "Interface",
       optLang: "Language",
       toastUndo: "↶ Undo",
+      toastUndoEmpty: "Nothing to undo",
       toastRedo: "↷ Redo",
+      toastRedoEmpty: "Nothing to redo",
       toastSwitchedEraser: "🧹 Eraser",
       toastSwitchedPen: "✏️ Pen",
       toastSwitchedHi: "🖍️ Highlighter",
@@ -1815,23 +1819,43 @@
     return [x, y, Math.min(1, Math.max(0.15, p))];
   }
 
-  // ==================== Multi-Finger Tap Gestures (Undo / Redo / Toggle Eraser) ====================
+  // ==================== Multi-Finger Tap Gestures (Native TouchEvent for iPadOS) ====================
+  // Using native TouchEvent (`e.touches` + Safari `touch.touchType !== "stylus"`) guarantees
+  // zero dropped pointerup states and accurate palm filtering (fingertips on iPadOS report ~45px width!).
   let lastPenActivityAt = 0;
   let strokeStartedAt = 0;
-  const touchGesture = {
-    active: new Map(), // pointerId -> { x, y }
-    maxFingers: 0,
+  const tg = {
+    inProgress: false,
     startAt: 0,
+    maxFingers: 0,
     moved: false,
     cancelled: false,
+    starts: new Map(), // touch.identifier -> { x, y }
   };
 
   function resetTouchGesture() {
-    touchGesture.active.clear();
-    touchGesture.maxFingers = 0;
-    touchGesture.startAt = 0;
-    touchGesture.moved = false;
-    touchGesture.cancelled = false;
+    tg.inProgress = false;
+    tg.startAt = 0;
+    tg.maxFingers = 0;
+    tg.moved = false;
+    tg.cancelled = false;
+    tg.starts.clear();
+  }
+
+  function directFingerTouches(touchList) {
+    const arr = [];
+    for (let i = 0; i < touchList.length; i++) {
+      const tItem = touchList[i];
+      if (tItem.touchType !== "stylus") arr.push(tItem);
+    }
+    return arr;
+  }
+
+  function hasStylusTouch(touchList) {
+    for (let i = 0; i < touchList.length; i++) {
+      if (touchList[i].touchType === "stylus") return true;
+    }
+    return false;
   }
 
   function performUndo(showFeedback = false) {
@@ -1841,6 +1865,8 @@
       redraw();
       saveDraftLocal();
       if (showFeedback) showToast(t("toastUndo"));
+    } else if (showFeedback) {
+      showToast(t("toastUndoEmpty"));
     }
   }
 
@@ -1851,6 +1877,8 @@
       redraw();
       saveDraftLocal();
       if (showFeedback) showToast(t("toastRedo"));
+    } else if (showFeedback) {
+      showToast(t("toastRedoEmpty"));
     }
   }
 
@@ -1872,47 +1900,115 @@
     if (settings.stylusButtons) toggleEraserTool(true);
   };
 
-  canvas.addEventListener("pointerdown", (e) => {
-    closeStrokePopover();
+  // Native TouchEvent listeners on stage: handles 2-finger Undo, 3-finger Redo, AND blocks iPadOS zoom
+  stage.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const now = Date.now();
+    if (hasStylusTouch(e.touches) || hasStylusTouch(e.changedTouches)) {
+      lastPenActivityAt = now;
+      tg.cancelled = true;
+      return;
+    }
+    const fingers = directFingerTouches(e.touches);
+    if (fingers.length === 0) return;
 
-    // 1. Track finger touches for Procreate-style 2-finger Undo / 3-finger Redo / 1-finger Eraser toggle
-    if (e.pointerType === "touch") {
-      const now = Date.now();
-      if (touchGesture.active.size === 0) {
-        touchGesture.startAt = now;
-        touchGesture.maxFingers = 0;
-        touchGesture.moved = false;
-        touchGesture.cancelled = (now - lastPenActivityAt) < 240;
-      }
-      touchGesture.active.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      touchGesture.maxFingers = Math.max(touchGesture.maxFingers, touchGesture.active.size);
+    if (!tg.inProgress) {
+      tg.inProgress = true;
+      tg.startAt = now;
+      tg.maxFingers = fingers.length;
+      tg.moved = false;
+      tg.cancelled = (now - lastPenActivityAt) < 180;
+      tg.starts.clear();
+    } else {
+      tg.maxFingers = Math.max(tg.maxFingers, fingers.length);
+    }
 
-      // Palm rejection: large touch area cancels tap gesture
-      if ((e.width || 0) > 44 || (e.height || 0) > 44) {
-        touchGesture.cancelled = true;
+    for (const f of fingers) {
+      if (!tg.starts.has(f.identifier)) {
+        tg.starts.set(f.identifier, { x: f.clientX, y: f.clientY });
       }
-
-      // If 2+ fingers land within 110ms of a touch-drawn stroke starting, abort the stray stroke
-      if (touchGesture.active.size >= 2 && activeStroke && (now - strokeStartedAt) < 120) {
-        activeStroke = null;
-        activePointerId = null;
-        redraw();
-      }
-      if (touchGesture.active.size >= 2) {
-        e.preventDefault();
-        return;
+      // Reject genuine huge palm contacts (> ~96px diameter), NEVER normal fingertips
+      if ((f.radiusX || 0) > 48 || (f.radiusY || 0) > 48) {
+        tg.cancelled = true;
       }
     }
 
+    // Abort accidental single-finger ink dot if 2nd finger lands immediately in Pen+Touch mode
+    if (fingers.length >= 2 && activeStroke && (now - strokeStartedAt) < 150) {
+      activeStroke = null;
+      activePointerId = null;
+      redraw();
+    }
+  }, { passive: false });
+
+  stage.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (hasStylusTouch(e.touches)) {
+      lastPenActivityAt = Date.now();
+      tg.cancelled = true;
+      return;
+    }
+    if (!tg.inProgress) return;
+    const changed = directFingerTouches(e.changedTouches);
+    for (const f of changed) {
+      const start = tg.starts.get(f.identifier);
+      if (start) {
+        const dx = f.clientX - start.x;
+        const dy = f.clientY - start.y;
+        if (dx * dx + dy * dy > 28 * 28) {
+          tg.moved = true;
+        }
+      }
+    }
+  }, { passive: false });
+
+  stage.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    if (hasStylusTouch(e.changedTouches)) {
+      lastPenActivityAt = Date.now();
+    }
+    if (!tg.inProgress) return;
+    const remaining = directFingerTouches(e.touches).length;
+    if (remaining === 0) {
+      const elapsed = Date.now() - tg.startAt;
+      const okTap = !tg.moved && !tg.cancelled && elapsed <= 450 && (Date.now() - lastPenActivityAt) >= 180;
+      const maxF = tg.maxFingers;
+      resetTouchGesture();
+      if (okTap) {
+        if (maxF === 2 && settings.twoFingerUndo) {
+          performUndo(true);
+        } else if (maxF === 3 && settings.threeFingerRedo) {
+          performRedo(true);
+        }
+      }
+    }
+  }, { passive: false });
+
+  stage.addEventListener("touchcancel", (e) => {
+    e.preventDefault();
+    if (directFingerTouches(e.touches).length === 0) {
+      resetTouchGesture();
+    } else {
+      tg.cancelled = true;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    closeStrokePopover();
+
     if (e.pointerType === "pen") {
       lastPenActivityAt = Date.now();
-      touchGesture.cancelled = true;
+      tg.cancelled = true;
       // Stylus barrel side-button click (button === 2) toggles pen/eraser
       if (settings.stylusButtons && e.button === 2) {
         e.preventDefault();
         toggleEraserTool(true);
         return;
       }
+    }
+
+    if (e.pointerType === "touch" && tg.maxFingers >= 2) {
+      return;
     }
 
     if (!pointerAllowed(e)) return;
@@ -1941,14 +2037,6 @@
   }, { passive: false });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "touch" && touchGesture.active.has(e.pointerId)) {
-      const start = touchGesture.active.get(e.pointerId);
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
-      if (dx * dx + dy * dy > 18 * 18) {
-        touchGesture.moved = true;
-      }
-    }
     if (e.pointerType === "pen") {
       lastPenActivityAt = Date.now();
     }
@@ -1975,28 +2063,6 @@
     if (e.pointerType === "pen") {
       lastPenActivityAt = Date.now();
     }
-
-    if (e.pointerType === "touch" && touchGesture.active.has(e.pointerId)) {
-      touchGesture.active.delete(e.pointerId);
-      if (touchGesture.active.size === 0) {
-        const elapsed = Date.now() - touchGesture.startAt;
-        const okTap = !touchGesture.moved && !touchGesture.cancelled && (Date.now() - lastPenActivityAt) >= 220;
-        const fingers = touchGesture.maxFingers;
-        resetTouchGesture();
-
-        if (okTap) {
-          if (fingers === 2 && elapsed <= 340 && settings.twoFingerUndo) {
-            performUndo(true);
-            return;
-          }
-          if (fingers === 3 && elapsed <= 380 && settings.threeFingerRedo) {
-            performRedo(true);
-            return;
-          }
-        }
-      }
-    }
-
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
     const pg = pages[pageIndex];
@@ -2009,13 +2075,10 @@
   }
 
   canvas.addEventListener("pointerup", finishStroke, { passive: false });
-  canvas.addEventListener("pointercancel", (e) => {
-    if (e.pointerType === "touch") touchGesture.cancelled = true;
-    finishStroke(e);
-  }, { passive: false });
+  canvas.addEventListener("pointercancel", finishStroke, { passive: false });
 
-  // Block iPadOS accidental double-tap zoom, pinch zoom & long-press callouts on canvas
-  ["touchstart", "touchmove", "touchend", "touchcancel", "gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu"].forEach((evName) => {
+  // Block iPadOS pinch gestures & context menu on canvas stage
+  ["gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu"].forEach((evName) => {
     stage.addEventListener(evName, (e) => {
       e.preventDefault();
     }, { passive: false });
