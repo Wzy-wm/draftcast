@@ -17,7 +17,7 @@
       "id": "NET-2",
       "title": "IPv4 Fragmentation & Offset Calculation",
       "level": "Level 2 · Network Layer",
-      "subtitle": "Remember: payload per fragment must be a multiple of 8 bytes!",
+      "subtitle": "Remember: payload per non-final fragment must be a multiple of 8 bytes!",
       "points": 12,
       "tags": ["ipv4", "fragmentation", "mtu"],
       "body": "An IPv4 datagram has a total length of **$3820\\text{ B}$** (standard $20\\text{ B}$ header, `DF = 0`, `ID = 42`). It must traverse a link with **$MTU = 1420\\text{ B}$**.\n\n1. How many fragments are produced?\n2. For each fragment, write a table listing:\n   - **Total Length** (bytes)\n   - **Payload Length** (bytes)\n   - **MF flag** (`0` or `1`)\n   - **Fragment Offset** (in 8-byte units)",

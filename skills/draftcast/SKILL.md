@@ -19,8 +19,8 @@ in real time.
 DraftCast supports two ways of driving the session:
 1. **MCP Mode (Recommended)**: Call DraftCast's MCP tools (`start_session`, `push_problem`,
    `wait_for_submission`, `push_feedback`, `get_mistake_notebook`, `export_review_markdown`).
-2. **CLI Fallback Mode**: If MCP tools are not configured, start `draftcast start --port 8765` in the
-   background and use `draftcast push-problem`, `draftcast wait`, and `draftcast push-feedback`.
+2. **CLI Fallback Mode**: If MCP tools are not configured, start `draftcast start --port 8765 --secure` in the
+   background and use `draftcast push-problem`, `draftcast wait`, and `draftcast push-feedback --submission-id ID` with the same session directory.
 
 ## Tutoring Workflow (Follow Strictly)
 
@@ -32,11 +32,11 @@ order them from **confidence-building fundamentals → exam-level multi-step pro
 ### Step 2 — Launch DraftCast & Pair the iPad
 1. Call `start_session`:
    - Pass `pack` (e.g. `cs-networks`, `calculus`, `algorithms`) ONLY if the user wants a built-in demo pack.
-   - Otherwise omit `pack` (or pass `reset_problems: true`) so the session starts clean and holds ONLY the problems you tailor from the user's own study files.
+   - Omit `pack` to start fresh on first launch. Repeated calls inspect the current session. Use `reset_problems: true` for a new session, `resume: true` to continue on launch, or `resume_id` to restore an archive.
 2. Show the student:
-   - The **LAN pairing URL** (`http://<lan-ip>:<port>/`)
+   - The returned **pairing_url** (preserve its one-time pairing query; keep the Desktop token local)
    - The **QR code** (`terminal_qr` in CLI agents, or open/display `qr_png_path` / `qr_page_url` in GUI agents) so they can scan with the iPad Camera
-   - Note that two-finger tap undoes and three-finger tap redoes, and any question can be handwritten directly on the canvas before tapping Submit.
+   - Note that two-finger tap undoes and three-finger tap redoes, and questions can be sent with Ask in ink.
 
 ### Step 3 — Cast One Crisp Problem at a Time
 Use `push_problem` with clean Markdown + LaTeX (`$...$` and `$$...$$`):
@@ -46,7 +46,7 @@ Use `push_problem` with clean Markdown + LaTeX (`$...$` and `$$...$$`):
 - Tag each problem (`tags: ["rip", "distance-vector"]`) so mistakes are automatically tracked.
 
 ### Step 4 — Wait for Handwriting & Visually Grade Step-by-Step
-1. Call `wait_for_submission` (and wait reactively without busy-looping).
+1. Call `wait_for_submission` for the next unread event. Keep the returned `submission_id` and inspect **every image** in order. To replay after a known event, use `after_event_id`.
 2. Inspect the returned handwriting PNG carefully—trace every line of the student's derivation:
    - **If `kind == "question"`**: Answer their specific follow-up question clearly via `push_feedback`
      (keep `mastery: "needs_review"` without advancing `next_problem_id` so they can finish writing).
@@ -56,6 +56,7 @@ Use `push_problem` with clean Markdown + LaTeX (`$...$` and `$$...$$`):
        explaining *why* briefly using clean LaTeX.
      - Keep grading sharp and human—never dump a 1,000-word textbook wall!
 3. Call `push_feedback` with:
+   - `submission_id` from this exact event and the matching `problem_id` (including `__scratch__` for the scratchpad)
    - `score` (e.g. `"8 / 10"` or `"Full Marks"`)
    - `summary` (2–4 crisp lines of key takeaway)
    - `steps` (structured red-pen rubric items)

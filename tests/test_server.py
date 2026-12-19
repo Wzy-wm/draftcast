@@ -20,7 +20,7 @@ def test_lan_ip_filters_fake_tun_ranges():
     assert _is_usable_lan_ip("100.64.0.1") is False
 
 TINY_PNG_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9cAAAAASUVORK5CYII="
+    "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdCAAAAABz+DjTAAAAiklEQVR42rVSURbAIAjqBtz/tKxNyFpuf/nRS0mCrPEv2lkUEX3Tt5kZZaw3lFmieAC1K3uj9FKiYN2rM6TrMyqVcOei2TGqL78mRZyhDqUqRJ2WncyucrRzRiXUjM59b7IPZ5Vm8aLwOz/W9larnX0Ki699CjaMaoKaUz0jEaP8V1I0Wk//58+4ALTdbjbiczV5AAAAAElFTkSuQmCC"
 )
 TINY_DATA_URL = f"data:image/png;base64,{TINY_PNG_B64}"
 
@@ -60,7 +60,7 @@ def test_http_endpoints_and_token_auth(tmp_path: Path):
         assert status == 200 and b"DraftCast" in raw
 
         # Authenticated index + state
-        status, _, raw = _req(f"{base}/?token=secret123")
+        status, _, raw = _req(f"{base}/",token="secret123")
         assert status == 200 and b"DraftCast" in raw
 
         status, _, raw = _req(f"{base}/api/state", token="secret123")

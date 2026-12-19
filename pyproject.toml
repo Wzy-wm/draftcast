@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "draftcast"
-version = "0.1.0"
+version = "0.1.1"
 description = "Turn your iPad into a live AI handwriting desk — zero-install Apple Pencil canvas + bidirectional MCP tutor loop for AI coding agents."
 readme = "README.md"
 license = "MIT"
@@ -46,15 +46,15 @@ dev = ["pytest>=8.0.0", "Pillow>=10.0.0"]
 draftcast = "draftcast.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/YOUR_USERNAME/draftcast"
-Repository = "https://github.com/YOUR_USERNAME/draftcast"
-Issues = "https://github.com/YOUR_USERNAME/draftcast/issues"
+Homepage = "https://github.com/Wzy-wm/draftcast"
+Repository = "https://github.com/Wzy-wm/draftcast"
+Issues = "https://github.com/Wzy-wm/draftcast/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-draftcast = ["web/*", "packs/*.json"]
+draftcast = ["web/*", "web/js/*.js", "web/vendor/*", "web/vendor/fonts/*.woff2", "packs/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

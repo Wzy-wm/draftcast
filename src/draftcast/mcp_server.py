@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import secrets
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO
 
@@ -48,6 +50,14 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                     "type": "string",
                     "description": "Optional directory path to persist session problems, handwriting PNGs, and mistakes.",
                 },
+                "resume": {
+                    "type": "boolean",
+                    "description": "Continue the last saved session on first start.",
+                },
+                "resume_id": {
+                    "type": "string",
+                    "description": "Reopen an archived session by ID.",
+                },
                 "reset_problems": {
                     "type": "boolean",
                     "description": "If true, clear existing problems in the session before pushing new ones.",
@@ -70,19 +80,37 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
             "type": "object",
             "required": ["id", "title", "body"],
             "properties": {
-                "id": {"type": "string", "description": "Unique problem identifier (e.g. 'P1', 'L2-1')."},
+                "id": {
+                    "type": "string",
+                    "description": "Unique problem identifier (e.g. 'P1', 'L2-1').",
+                },
                 "title": {"type": "string", "description": "Short problem title."},
-                "body": {"type": "string", "description": "Problem statement in Markdown + LaTeX ($...$, $$...$$)."},
-                "level": {"type": "string", "description": "Optional stage/difficulty badge (e.g. 'Level 1 · Warmup')."},
-                "subtitle": {"type": "string", "description": "Optional one-line focus note below title."},
-                "hint": {"type": "string", "description": "Optional collapsible hint / cheat-sheet in Markdown + LaTeX."},
+                "body": {
+                    "type": "string",
+                    "description": "Problem statement in Markdown + LaTeX ($...$, $$...$$).",
+                },
+                "level": {
+                    "type": "string",
+                    "description": "Optional stage/difficulty badge (e.g. 'Level 1 · Warmup').",
+                },
+                "subtitle": {
+                    "type": "string",
+                    "description": "Optional one-line focus note below title.",
+                },
+                "hint": {
+                    "type": "string",
+                    "description": "Optional collapsible hint / cheat-sheet in Markdown + LaTeX.",
+                },
                 "tags": {
                     "type": "array",
                     "items": {"type": "string"},
                     "description": "Topic tags for mistake notebook tracking.",
                 },
                 "points": {"type": "integer", "description": "Optional point value."},
-                "diagram_svg": {"type": "string", "description": "Optional inline SVG markup for topologies, circuits, or figures."},
+                "diagram_svg": {
+                    "type": "string",
+                    "description": "Optional inline SVG markup for topologies, circuits, or figures.",
+                },
                 "select_now": {
                     "type": "boolean",
                     "description": "Immediately switch the iPad to this problem (default true).",
@@ -138,22 +166,41 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
             "type": "object",
             "required": ["problem_id", "score", "summary"],
             "properties": {
-                "problem_id": {"type": "string", "description": "ID of the graded problem."},
-                "score": {"type": "string", "description": "Score badge (e.g. '9 / 10', 'Pass', 'Needs Retry')."},
-                "summary": {"type": "string", "description": "Concise Markdown + LaTeX grading summary and teaching takeaway."},
+                "problem_id": {
+                    "type": "string",
+                    "description": "ID of the graded problem.",
+                },
+                "submission_id": {
+                    "type": "string",
+                    "description": "ID returned by wait_for_submission. Pass it to bind feedback to the exact attempt.",
+                },
+                "score": {
+                    "type": "string",
+                    "description": "Score badge (e.g. '9 / 10', 'Pass', 'Needs Retry').",
+                },
+                "summary": {
+                    "type": "string",
+                    "description": "Concise Markdown + LaTeX grading summary and teaching takeaway.",
+                },
                 "steps": {
                     "type": "array",
                     "description": "Optional step-by-step rubric checklist shown as red-pen cards on the iPad.",
                     "items": {
                         "type": "object",
                         "properties": {
-                            "label": {"type": "string", "description": "Step name (e.g. 'Step 1: Subnet Mask')."},
+                            "label": {
+                                "type": "string",
+                                "description": "Step name (e.g. 'Step 1: Subnet Mask').",
+                            },
                             "status": {
                                 "type": "string",
                                 "enum": ["ok", "wrong", "warn", "info"],
                                 "description": "ok (green check), wrong (red cross), warn (amber), info (blue).",
                             },
-                            "detail": {"type": "string", "description": "Concise Markdown + LaTeX feedback for this step."},
+                            "detail": {
+                                "type": "string",
+                                "description": "Concise Markdown + LaTeX feedback for this step.",
+                            },
                         },
                         "required": ["label", "status", "detail"],
                     },
@@ -210,64 +257,93 @@ class DraftCastMCPServer:
         self.stdin = stdin or sys.stdin
         self.stdout = stdout or sys.stdout
 
+        self._lock = threading.RLock()
+        self.context = threading.local()
         self.store: Optional[SessionStore] = None
         self.http_server: Optional[DraftCastServer] = None
 
     def _ensure_running(
         self,
-        pack: Optional[str] = None,
-        port: Optional[int] = None,
-        session_dir: Optional[str] = None,
-        reset_problems: bool = False,
-    ) -> DraftCastServer:
-        target_dir = Path(session_dir).expanduser().resolve() if session_dir else self.default_session_dir
-        chosen_pack = pack or self.default_pack
-        if self.store is None or (session_dir and target_dir != self.store.root):
-            if self.http_server is not None:
-                self.http_server.stop()
-                self.http_server = None
-            self.store = SessionStore(
-                target_dir,
-                pack=chosen_pack,
-                seed_default_pack=False,
+        pack=None,
+        port=None,
+        session_dir=None,
+        reset_problems=False,
+        resume=False,
+        resume_id=None,
+        start=False,
+    ):
+        with self._lock:
+            target = (
+                Path(session_dir).expanduser().resolve()
+                if session_dir
+                else (self.store.root if self.store else self.default_session_dir)
             )
-            if reset_problems and not pack:
-                self.store.clear_problems()
-        elif pack:
-            self.store.load_pack(pack, replace=True)
-            if self.http_server is not None:
-                self.http_server.broadcast_state("pack_loaded")
-        elif reset_problems:
-            self.store.clear_problems()
-            if self.http_server is not None:
-                self.http_server.broadcast_state("cleared")
-
-        if self.http_server is None:
-            token = secrets.token_urlsafe(8) if self.secure else None
-            self.http_server = DraftCastServer(
-                store=self.store,
-                host="0.0.0.0",
-                port=port if port is not None else self.default_port,
-                token=token,
-                quiet=True,
+            switch = self.store is None or self.store.root != target
+            store = (
+                SessionStore(target, seed_default_pack=False) if switch else self.store
             )
-            self.http_server.start_background()
-        return self.http_server
+            initial = self.http_server is None or switch
+            chosen = pack or (
+                self.default_pack
+                if initial and not resume and not reset_problems
+                else None
+            )
+            if resume_id and (pack or reset_problems):
+                raise ValueError("Choose a session or a new pack")
+            changed_port = (
+                self.http_server
+                and port is not None
+                and port not in (self.http_server.port, self.http_server.actual_port)
+            )
+            if switch or changed_port:
+                if self.http_server:
+                    self.http_server.stop()
+                    self.http_server = None
+            srv = self.http_server
+            if srv is None:
+                srv = DraftCastServer(
+                    store=store,
+                    host="0.0.0.0",
+                    port=port if port is not None else self.default_port,
+                    token=secrets.token_urlsafe(24) if self.secure else None,
+                    quiet=True,
+                )
+                srv.start_background()
+            try:
+                if resume_id:
+                    store.resume(resume_id)
+                elif chosen:
+                    store.load_pack(chosen)
+                elif reset_problems or (
+                    start
+                    and initial
+                    and not resume
+                    and (store.list_problems() or store.get_latest_event())
+                ):
+                    store.clear_problems()
+                if start:
+                    srv.broadcast_state("session")
+            except Exception:
+                if srv is not self.http_server:
+                    srv.stop()
+                raise
+            self.store = store
+            self.http_server = srv
+            return srv
 
-    def _event_to_content(self, event: Dict[str, Any], include_image: bool = True) -> List[Dict[str, Any]]:
-        content: List[Dict[str, Any]] = [
+    def _event_to_content(self, event, include_image=True):
+        content = [
             {"type": "text", "text": json.dumps(event, ensure_ascii=False, indent=2)}
         ]
         if include_image:
-            cpath = event.get("combined_path")
-            if cpath and Path(cpath).exists():
-                raw = Path(cpath).read_bytes()
-                mime = "image/jpeg" if str(cpath).lower().endswith((".jpg", ".jpeg")) else "image/png"
+            for path in self.store.image_paths(event):
                 content.append(
                     {
                         "type": "image",
-                        "data": base64.b64encode(raw).decode("ascii"),
-                        "mimeType": mime,
+                        "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+                        "mimeType": "image/jpeg"
+                        if path.suffix.lower() in (".jpg", ".jpeg")
+                        else "image/png",
                     }
                 )
         return content
@@ -280,8 +356,12 @@ class DraftCastMCPServer:
                     port=args.get("port"),
                     session_dir=args.get("session_dir"),
                     reset_problems=bool(args.get("reset_problems", False)),
+                    resume=args.get("resume", False),
+                    resume_id=args.get("resume_id"),
+                    start=True,
                 )
                 assert self.store is not None
+                srv.refresh_pairing()
                 qr_ascii = render_terminal_qr(srv.pairing_url, border=2, invert=True)
                 qr_png_path = self.store.root / "pair_qr.png"
                 qr_png_path.write_bytes(render_png_qr(srv.pairing_url))
@@ -292,11 +372,23 @@ class DraftCastMCPServer:
                     "qr_png_url": f"http://127.0.0.1:{srv.actual_port}/qr.png",
                     "qr_png_path": str(qr_png_path),
                     "session_dir": str(self.store.root),
+                    "session_id": self.store.get_snapshot()["session_id"],
+                    "session_ids": self.store.sessions(),
                     "problem_count": len(self.store.list_problems()),
-                    "problems": [{"id": p["id"], "title": p["title"]} for p in self.store.list_problems()],
+                    "problems": [
+                        {"id": p["id"], "title": p["title"]}
+                        for p in self.store.list_problems()
+                    ],
                     "terminal_qr": qr_ascii,
                 }
-                return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]}
+                return {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(payload, ensure_ascii=False, indent=2),
+                        }
+                    ]
+                }
 
             if name == "list_problems":
                 self._ensure_running()
@@ -309,19 +401,32 @@ class DraftCastMCPServer:
                     "problems": snap.get("problems"),
                     "builtin_packs": list_builtin_packs(),
                 }
-                return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]}
+                return {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(payload, ensure_ascii=False, indent=2),
+                        }
+                    ]
+                }
 
             if name == "push_problem":
                 srv = self._ensure_running()
                 assert self.store is not None
-                prob = self.store.upsert_problem(args, select_now=bool(args.get("select_now", True)))
+                prob = self.store.upsert_problem(
+                    args, select_now=bool(args.get("select_now", True))
+                )
                 srv.broadcast_state("problem_pushed")
                 return {
                     "content": [
                         {
                             "type": "text",
                             "text": json.dumps(
-                                {"ok": True, "problem": prob, "pairing_url": srv.pairing_url},
+                                {
+                                    "ok": True,
+                                    "problem": prob,
+                                    "pairing_url": srv.pairing_url,
+                                },
                                 ensure_ascii=False,
                                 indent=2,
                             ),
@@ -332,9 +437,13 @@ class DraftCastMCPServer:
             if name == "wait_for_submission":
                 self._ensure_running()
                 assert self.store is not None
+                timeout = float(args.get("timeout_seconds", 300))
+                if not math.isfinite(timeout) or timeout < 0:
+                    raise ValueError("Invalid timeout")
                 ev = self.store.wait_for_event(
                     after_event_id=args.get("after_event_id"),
-                    timeout_seconds=float(args.get("timeout_seconds", 300.0)),
+                    timeout_seconds=timeout,
+                    cancel=getattr(self.context, "cancel", None),
                 )
                 if ev is None:
                     return {
@@ -342,13 +451,20 @@ class DraftCastMCPServer:
                             {
                                 "type": "text",
                                 "text": json.dumps(
-                                    {"timeout": True, "message": "No new submission arrived before timeout."},
+                                    {
+                                        "timeout": True,
+                                        "message": "No new submission arrived before timeout.",
+                                    },
                                     ensure_ascii=False,
                                 ),
                             }
                         ]
                     }
-                return {"content": self._event_to_content(ev, include_image=bool(args.get("include_image", True)))}
+                return {
+                    "content": self._event_to_content(
+                        ev, include_image=bool(args.get("include_image", True))
+                    )
+                }
 
             if name == "get_latest_submission":
                 self._ensure_running()
@@ -356,9 +472,20 @@ class DraftCastMCPServer:
                 ev = self.store.get_latest_event()
                 if ev is None:
                     return {
-                        "content": [{"type": "text", "text": json.dumps({"empty": True, "message": "No submission yet."})}]
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {"empty": True, "message": "No submission yet."}
+                                ),
+                            }
+                        ]
                     }
-                return {"content": self._event_to_content(ev, include_image=bool(args.get("include_image", True)))}
+                return {
+                    "content": self._event_to_content(
+                        ev, include_image=bool(args.get("include_image", True))
+                    )
+                }
 
             if name == "push_feedback":
                 srv = self._ensure_running()
@@ -368,13 +495,21 @@ class DraftCastMCPServer:
                     score=str(args["score"]),
                     summary=str(args["summary"]),
                     steps=args.get("steps"),
+                    submission_id=args.get("submission_id"),
                     mastery=str(args.get("mastery") or "needs_review"),
                     next_problem_id=str(args.get("next_problem_id") or ""),
                 )
                 srv.broadcast_state("feedback")
                 return {
                     "content": [
-                        {"type": "text", "text": json.dumps({"ok": True, "feedback": fb}, ensure_ascii=False, indent=2)}
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {"ok": True, "feedback": fb},
+                                ensure_ascii=False,
+                                indent=2,
+                            ),
+                        }
                     ]
                 }
 
@@ -384,7 +519,12 @@ class DraftCastMCPServer:
                 mistakes = self.store.get_mistake_notebook()
                 return {
                     "content": [
-                        {"type": "text", "text": json.dumps({"mistakes": mistakes}, ensure_ascii=False, indent=2)}
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {"mistakes": mistakes}, ensure_ascii=False, indent=2
+                            ),
+                        }
                     ]
                 }
 
@@ -396,13 +536,25 @@ class DraftCastMCPServer:
                 )
                 return {
                     "content": [
-                        {"type": "text", "text": json.dumps({"ok": True, "markdown_path": str(out)}, ensure_ascii=False)}
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {"ok": True, "markdown_path": str(out)},
+                                ensure_ascii=False,
+                            ),
+                        }
                     ]
                 }
 
-            return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": f"Unknown tool: {name}"}],
+            }
         except Exception as exc:
-            return {"isError": True, "content": [{"type": "text", "text": f"Tool error ({name}): {exc}"}]}
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": f"Tool error ({name}): {exc}"}],
+            }
 
     def handle_message(self, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         method = msg.get("method", "")
@@ -417,11 +569,21 @@ class DraftCastMCPServer:
             return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
         def err(code: int, message: str) -> Dict[str, Any]:
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": code, "message": message},
+            }
 
         if method == "initialize":
-            client_ver = str(params.get("protocolVersion") or SUPPORTED_PROTOCOL_VERSIONS[0])
-            proto = client_ver if client_ver in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[0]
+            client_ver = str(
+                params.get("protocolVersion") or SUPPORTED_PROTOCOL_VERSIONS[0]
+            )
+            proto = (
+                client_ver
+                if client_ver in SUPPORTED_PROTOCOL_VERSIONS
+                else SUPPORTED_PROTOCOL_VERSIONS[0]
+            )
             return ok(
                 {
                     "protocolVersion": proto,
@@ -469,38 +631,131 @@ class DraftCastMCPServer:
             self._ensure_running()
             assert self.store is not None
             if uri == "draftcast://session/state":
-                txt = json.dumps(self.store.get_snapshot(), ensure_ascii=False, indent=2)
-                return ok({"contents": [{"uri": uri, "mimeType": "application/json", "text": txt}]})
+                txt = json.dumps(
+                    self.store.get_snapshot(), ensure_ascii=False, indent=2
+                )
+                return ok(
+                    {
+                        "contents": [
+                            {"uri": uri, "mimeType": "application/json", "text": txt}
+                        ]
+                    }
+                )
             if uri == "draftcast://session/mistakes":
-                txt = json.dumps(self.store.get_mistake_notebook(), ensure_ascii=False, indent=2)
-                return ok({"contents": [{"uri": uri, "mimeType": "application/json", "text": txt}]})
+                txt = json.dumps(
+                    self.store.get_mistake_notebook(), ensure_ascii=False, indent=2
+                )
+                return ok(
+                    {
+                        "contents": [
+                            {"uri": uri, "mimeType": "application/json", "text": txt}
+                        ]
+                    }
+                )
             return err(-32602, f"Unknown resource URI: {uri}")
 
         return err(-32601, f"Method not found: {method}")
 
     def run_stdio(self) -> int:
+        lock = threading.Lock()
+        workers = {}
+
+        def send(reply):
+            if reply is not None:
+                with lock:
+                    self.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+                    self.stdout.flush()
+
+        def dispatch(message, cancel=None):
+            self.context.cancel = cancel
+            try:
+                reply = self.handle_message(message)
+            except Exception as exc:
+                reply = {
+                    "jsonrpc": "2.0",
+                    "id": message.get("id"),
+                    "error": {"code": -32603, "message": str(exc)},
+                }
+            if cancel is None or not cancel.is_set():
+                send(reply)
+
         try:
-            for raw_line in self.stdin:
-                line = raw_line.strip()
-                if not line:
+            for raw in self.stdin:
+                if not raw.strip():
                     continue
                 try:
-                    msg = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    reply = {
-                        "jsonrpc": "2.0",
-                        "id": None,
-                        "error": {"code": -32700, "message": f"Parse error: {exc}"},
-                    }
-                    self.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
-                    self.stdout.flush()
+                    msg = json.loads(raw)
+                except ValueError:
+                    send(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32700, "message": "Parse error"},
+                        }
+                    )
                     continue
-
-                reply = self.handle_message(msg)
-                if reply is not None:
-                    self.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
-                    self.stdout.flush()
+                if (
+                    not isinstance(msg, dict)
+                    or msg.get("jsonrpc") != "2.0"
+                    or not isinstance(msg.get("method"), str)
+                    or not isinstance(msg.get("id"), (str, int, type(None)))
+                ):
+                    send(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32600, "message": "Invalid request"},
+                        }
+                    )
+                    continue
+                params = msg.get("params", {})
+                rid = msg.get("id")
+                if not isinstance(params, dict) or not isinstance(
+                    params.get("arguments", {}), dict
+                ):
+                    if rid is not None:
+                        send(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": rid,
+                                "error": {"code": -32602, "message": "Invalid params"},
+                            }
+                        )
+                    continue
+                workers = {k: v for k, v in workers.items() if v[1].is_alive()}
+                if msg["method"] == "notifications/cancelled":
+                    key = params.get("requestId")
+                    if isinstance(key, (str, int)) and key in workers:
+                        workers[key][0].set()
+                elif (
+                    msg["method"] == "tools/call"
+                    and params.get("name") == "wait_for_submission"
+                    and rid is not None
+                ):
+                    if rid in workers or len(workers) >= 8:
+                        send(
+                            {
+                                "jsonrpc": "2.0",
+                                "id": rid,
+                                "error": {
+                                    "code": -32600,
+                                    "message": "Duplicate or excessive waits",
+                                },
+                            }
+                        )
+                        continue
+                    cancel = threading.Event()
+                    thread = threading.Thread(
+                        target=dispatch, args=(msg, cancel), daemon=True
+                    )
+                    workers[rid] = (cancel, thread)
+                    thread.start()
+                else:
+                    dispatch(msg)
         finally:
+            for cancel, thread in workers.values():
+                cancel.set()
+                thread.join(timeout=1)
             if self.http_server is not None:
                 self.http_server.stop()
         return 0

@@ -2,7 +2,12 @@
   "mcpServers": {
     "draftcast": {
       "command": "draftcast",
-      "args": ["mcp", "--port", "8765"]
+      "args": [
+        "mcp",
+        "--port",
+        "8765",
+        "--secure"
+      ]
     }
   }
 }

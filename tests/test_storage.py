@@ -5,9 +5,9 @@ from pathlib import Path
 
 from draftcast.storage import SessionStore, list_builtin_packs
 
-# Minimal valid 1x1 transparent PNG
+# Valid grayscale PNG
 TINY_PNG_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF9cAAAAASUVORK5CYII="
+    "iVBORw0KGgoAAAANSUhEUgAAAB0AAAAdCAAAAABz+DjTAAAAiklEQVR42rVSURbAIAjqBtz/tKxNyFpuf/nRS0mCrPEv2lkUEX3Tt5kZZaw3lFmieAC1K3uj9FKiYN2rM6TrMyqVcOei2TGqL78mRZyhDqUqRJ2WncyucrRzRiXUjM59b7IPZ5Vm8aLwOz/W9larnX0Ki699CjaMaoKaUz0jEaP8V1I0Wk//58+4ALTdbjbiczV5AAAAAElFTkSuQmCC"
 )
 TINY_DATA_URL = f"data:image/png;base64,{TINY_PNG_B64}"
 
@@ -48,7 +48,10 @@ def test_full_submission_feedback_mistake_and_export(tmp_path: Path):
     )
     assert ev["kind"] == "submission"
     assert ev["page_count"] == 2
-    assert Path(ev["combined_path"]).exists()
+    assert all(Path(p).is_file() for p in ev["pages"])
+    if ev["combined_path"]:
+        assert Path(ev["combined_path"]).is_file()
+        assert ev["combined_path"] not in ev["pages"]
 
     # Follow-up question
     q_ev = store.record_question("CUSTOM-1", "Why is there a factor of 2x?")

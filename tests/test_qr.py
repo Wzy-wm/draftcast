@@ -53,3 +53,25 @@ def test_qr_renderers():
     png = render_png_qr(url)
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
     assert len(png) > 150
+
+
+def test_png_roundtrip_all_versions():
+    """Use a decoder independent of the implementation, including two-block V6."""
+    from io import BytesIO
+
+    import pytest
+
+    zxingcpp = pytest.importorskip("zxingcpp")
+    image = pytest.importorskip("PIL.Image")
+    samples = [
+        "short",
+        "http://192.168.1.42:8765/",
+        "http://192.168.1.42:8765/?pair=abc12345",
+        "http://192.168.1.42:8765/?pair=" + "x" * 24,
+        "y" * 106,
+        "z" * 134,
+    ]
+    for version, value in enumerate(samples, 1):
+        with image.open(BytesIO(render_png_qr(value))) as png:
+            assert png.width == (17 + 4 * version + 8) * 10
+            assert zxingcpp.read_barcode(png).text == value

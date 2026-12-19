@@ -1,0 +1,3 @@
+[mcp_servers.draftcast]
+command = "draftcast"
+args = ["mcp", "--port", "8765", "--secure"]

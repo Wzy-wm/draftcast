@@ -13,6 +13,9 @@ venv/
 
 # DraftCast local session runtime data
 .draftcast/
+draftcast.sqlite3*
+pair_qr.png
+review_notebook.md
 draftcast_session/
 sessions/
 *.tmp

@@ -8,20 +8,23 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import mimetypes
 import queue
-import re
 import secrets
 import socket
 import subprocess
 import sys
 import threading
 import time
+from html import escape as html_escape
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
+from .images import MAX_BYTES
 from .qr import render_png_qr, render_svg_qr, render_terminal_qr
 from .storage import SessionStore
 
@@ -108,7 +111,7 @@ class SSEBroker:
         self._subscribers: List[queue.Queue] = []
 
     def subscribe(self) -> queue.Queue:
-        q: queue.Queue = queue.Queue(maxsize=32)
+        q: queue.Queue = queue.Queue(maxsize=1)
         with self._lock:
             self._subscribers.append(q)
         return q
@@ -121,14 +124,16 @@ class SSEBroker:
     def publish(self, event_name: str, data: Dict[str, Any]) -> None:
         payload = (event_name, json.dumps(data, ensure_ascii=False))
         with self._lock:
-            dead: List[queue.Queue] = []
             for q in self._subscribers:
+                # Each event is a full snapshot. Slow clients only need the newest.
                 try:
-                    q.put_nowait(payload)
-                except queue.Full:
-                    dead.append(q)
-            for q in dead:
-                self._subscribers.remove(q)
+                    q.get_nowait()
+                except queue.Empty:
+                    pass
+                q.put_nowait(payload)
+
+    def close(self):
+        self.publish("close", {})
 
 
 class DraftCastServer:
@@ -148,7 +153,12 @@ class DraftCastServer:
         self.token = token or ""
         self.quiet = quiet
         self.broker = SSEBroker()
-        self.lan_ip = detect_lan_ip()
+        self.lan_ip = detect_lan_ip() if host in ("", "0.0.0.0") else host
+        self.pair_lock = threading.Lock()
+        self.devices = set()
+        self.pair_code = secrets.token_urlsafe(18) if token else ""
+        self.closed = threading.Event()
+        self.broadcast_lock = threading.Lock()
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
 
@@ -162,20 +172,27 @@ class DraftCastServer:
     def pairing_url(self) -> str:
         base = f"http://{self.lan_ip}:{self.actual_port}/"
         if self.token:
-            return f"{base}?token={self.token}"
+            return base + "?" + urlencode({"pair": self.pair_code})
         return base
 
     @property
     def local_url(self) -> str:
-        base = f"http://127.0.0.1:{self.actual_port}/"
+        base = f"http://{self.host if self.host not in ('0.0.0.0', '') else '127.0.0.1'}:{self.actual_port}/"
         if self.token:
-            return f"{base}?token={self.token}"
+            return base + "?" + urlencode({"token": self.token})
         return base
 
     def broadcast_state(self, reason: str = "state") -> None:
-        snap = self.store.get_snapshot()
-        snap["event_reason"] = reason
-        self.broker.publish("state", snap)
+        with self.broadcast_lock:
+            snap = self.store.get_snapshot()
+            snap["event_reason"] = reason
+            self.broker.publish("state", snap)
+
+    def refresh_pairing(self):
+        with self.pair_lock:
+            if self.token:
+                self.pair_code = secrets.token_urlsafe(18)
+            return self.pairing_url
 
     def _make_handler(self):
         srv_ref = self
@@ -185,23 +202,72 @@ class DraftCastServer:
 
             def log_message(self, fmt: str, *args: Any) -> None:
                 if not srv_ref.quiet:
-                    print(f"[DraftCast] {self.address_string()} - {fmt % args}", flush=True)
+                    print(
+                        f"[DraftCast] {self.address_string()} {self.command} {urlparse(self.path).path}",
+                        flush=True,
+                    )
 
             def _check_auth(self, query: Dict[str, List[str]]) -> bool:
                 if not srv_ref.token:
                     return True
-                hdr_tok = self.headers.get("X-DraftCast-Token", "")
-                q_tok = (query.get("token") or [""])[0]
-                return secrets.compare_digest(hdr_tok, srv_ref.token) or secrets.compare_digest(
-                    q_tok, srv_ref.token
+                tok = (
+                    self.headers.get("X-DraftCast-Token", "")
+                    or (query.get("token") or [""])[0]
                 )
+                if secrets.compare_digest(tok.encode(), srv_ref.token.encode()):
+                    return True
+                cookies = SimpleCookie()
+                try:
+                    cookies.load(self.headers.get("Cookie", ""))
+                except CookieError:
+                    return False
+                cookie = cookies.get(f"dc_{srv_ref.actual_port}")
+                return bool(cookie and cookie.value in srv_ref.devices)
+
+            def _local(self):
+                return ipaddress.ip_address(self.client_address[0]).is_loopback
+
+            def _login(self, query):
+                pair = (query.get("pair") or [""])[0]
+                with srv_ref.pair_lock:
+                    if pair:
+                        if not secrets.compare_digest(
+                            pair.encode(), srv_ref.pair_code.encode()
+                        ):
+                            return False
+                        srv_ref.pair_code = secrets.token_urlsafe(18)
+                    elif not self._check_auth(query):
+                        return False
+                    device = secrets.token_urlsafe(24)
+                    srv_ref.devices.add(device)
+                dest = "/?desktop=1" if query.get("desktop") == ["1"] else "/"
+                self._send_bytes(
+                    b"",
+                    "text/html",
+                    303,
+                    {
+                        "Location": dest,
+                        "Set-Cookie": f"dc_{srv_ref.actual_port}={device}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400",
+                    },
+                )
+                return True
 
             def _send_bytes(
-                self, raw: bytes, content_type: str, status: int = 200, extra_headers: Optional[Dict[str, str]] = None
+                self,
+                raw: bytes,
+                content_type: str,
+                status: int = 200,
+                extra_headers: Optional[Dict[str, str]] = None,
             ) -> None:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+                )
                 self.send_header("Content-Length", str(len(raw)))
                 if extra_headers:
                     for k, v in extra_headers.items():
@@ -218,7 +284,10 @@ class DraftCastServer:
                     length = int(self.headers.get("Content-Length", "0"))
                 except ValueError:
                     return None, "invalid content-length"
-                raw = self.rfile.read(length) if length > 0 else b"{}"
+                if not 0 < length <= MAX_BYTES:
+                    self.close_connection = True
+                    return None, "Invalid body size (maximum 32 MiB)"
+                raw = self.rfile.read(length)
                 try:
                     data = json.loads(raw.decode("utf-8"))
                     if not isinstance(data, dict):
@@ -234,17 +303,55 @@ class DraftCastServer:
 
                 # Static PWA assets stay readable without auth
                 if path == "/manifest.json":
-                    self._send_bytes((WEB_DIR / "manifest.json").read_bytes(), "application/manifest+json")
+                    self._send_bytes(
+                        (WEB_DIR / "manifest.json").read_bytes(),
+                        "application/manifest+json",
+                    )
                     return
                 if path == "/icon.svg":
-                    self._send_bytes((WEB_DIR / "icon.svg").read_bytes(), "image/svg+xml")
+                    self._send_bytes(
+                        (WEB_DIR / "icon.svg").read_bytes(), "image/svg+xml"
+                    )
+                    return
+                if path.startswith(("/js/", "/vendor/")) or path == "/app.css":
+                    asset = (WEB_DIR / path.lstrip("/")).resolve()
+                    if (
+                        asset.is_relative_to(WEB_DIR.resolve())
+                        and asset.is_file()
+                        and asset.suffix in (".css", ".js", ".woff2")
+                    ):
+                        self._send_bytes(
+                            asset.read_bytes(),
+                            mimetypes.guess_type(asset.name)[0]
+                            or "application/octet-stream",
+                        )
+                    else:
+                        self._send_json({"error": "not found"}, 404)
+                    return
+                if path in ("/qr", "/qr.png") and not self._local():
+                    self._send_json({"error": "Pair on the host computer"}, 403)
+                    return
+                if (
+                    srv_ref.token
+                    and path == "/"
+                    and ("pair" in query or "token" in query)
+                ):
+                    if self._login(query):
+                        return
+                    self._send_json(
+                        {
+                            "error": "Pairing expired; scan a fresh code on your computer."
+                        },
+                        401,
+                    )
                     return
                 if path == "/qr.png":
                     self._send_bytes(render_png_qr(srv_ref.pairing_url), "image/png")
                     return
 
                 if path == "/qr":
-                    svg = render_svg_qr(srv_ref.pairing_url, border=3, module_px=8)
+                    link = srv_ref.pairing_url
+                    svg = render_svg_qr(link, border=3, module_px=8)
                     desktop_href = (
                         f"{srv_ref.local_url}&desktop=1"
                         if srv_ref.token
@@ -265,34 +372,37 @@ class DraftCastServer:
   <h1>DraftCast</h1>
   <p>Scan with your iPad Camera to open the live Apple Pencil handwriting desk.</p>
   <div class="qr">{svg}</div>
-  <div class="url">{srv_ref.pairing_url}</div>
-  <a class="btn" href="{desktop_href}">Open Desktop Preview</a>
+  <div class="url">{html_escape(link)}</div>
+  <a class="btn" href="{html_escape(desktop_href)}">Open Desktop Preview</a>
 </div></body></html>""".encode("utf-8")
                     self._send_bytes(html, "text/html; charset=utf-8")
                     return
 
                 if not self._check_auth(query):
-                    self._send_json({"error": "unauthorized: invalid or missing pairing token"}, status=401)
+                    self._send_json(
+                        {"error": "unauthorized: invalid or missing pairing token"},
+                        status=401,
+                    )
                     return
 
                 if path == "/":
-                    self._send_bytes((WEB_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+                    self._send_bytes(
+                        (WEB_DIR / "index.html").read_bytes(),
+                        "text/html; charset=utf-8",
+                    )
                     return
 
                 if path == "/api/health":
                     self._send_json(
                         {
                             "ok": True,
-                            "pairing_url": srv_ref.pairing_url,
-                            "local_url": srv_ref.local_url,
-                            "session_dir": str(srv_ref.store.root),
                         }
                     )
                     return
 
                 if path == "/api/state":
                     snap = srv_ref.store.get_snapshot()
-                    snap["pairing_url"] = srv_ref.pairing_url
+
                     self._send_json(snap)
                     return
 
@@ -300,13 +410,25 @@ class DraftCastServer:
                     self._send_json({"mistakes": srv_ref.store.get_mistake_notebook()})
                     return
 
+                if path == "/api/export.zip":
+                    self._send_bytes(
+                        srv_ref.store.export_zip(),
+                        "application/zip",
+                        extra_headers={
+                            "Content-Disposition": 'attachment; filename="draftcast_review.zip"'
+                        },
+                    )
+                    return
                 if path == "/api/export":
-                    md_path = srv_ref.store.export_review_markdown()
-                    raw = md_path.read_bytes()
+                    raw = srv_ref.store._review(
+                        srv_ref.store.root / "review_notebook.md"
+                    ).encode("utf-8")
                     self._send_bytes(
                         raw,
                         "text/markdown; charset=utf-8",
-                        extra_headers={"Content-Disposition": 'attachment; filename="draftcast_review.md"'},
+                        extra_headers={
+                            "Content-Disposition": 'attachment; filename="draftcast_review.md"'
+                        },
                     )
                     return
 
@@ -322,18 +444,30 @@ class DraftCastServer:
                     try:
                         # Send immediate initial state frame
                         init_snap = srv_ref.store.get_snapshot()
-                        init_snap["pairing_url"] = srv_ref.pairing_url
+
                         init_msg = f"event: state\ndata: {json.dumps(init_snap, ensure_ascii=False)}\n\n"
                         self.wfile.write(init_msg.encode("utf-8"))
                         self.wfile.flush()
 
-                        while True:
+                        last_version = init_snap["version"]
+                        heartbeat = time.monotonic()
+                        while not srv_ref.closed.is_set():
                             try:
-                                ev_name, payload_str = q.get(timeout=20.0)
+                                ev_name, payload_str = q.get(timeout=2.0)
+                                if ev_name == "close":
+                                    self.close_connection = True
+                                    return
+                                last_version = json.loads(payload_str)["version"]
                                 msg = f"event: {ev_name}\ndata: {payload_str}\n\n"
                                 self.wfile.write(msg.encode("utf-8"))
                                 self.wfile.flush()
                             except queue.Empty:
+                                if srv_ref.store.version() != last_version:
+                                    srv_ref.broadcast_state("external")
+                                    continue
+                                if time.monotonic() - heartbeat < 20:
+                                    continue
+                                heartbeat = time.monotonic()
                                 self.wfile.write(b": keepalive\n\n")
                                 self.wfile.flush()
                     except (BrokenPipeError, ConnectionResetError, OSError):
@@ -343,14 +477,19 @@ class DraftCastServer:
                     return
 
                 if path.startswith("/submissions/"):
-                    fname = Path(path).name
+                    fname = Path(unquote(path)).name
                     fpath = (srv_ref.store.submissions_dir / fname).resolve()
                     if (
                         fpath.parent == srv_ref.store.submissions_dir.resolve()
+                        and fpath.suffix.lower() in (".jpg", ".jpeg", ".png")
                         and fpath.exists()
                         and fpath.is_file()
                     ):
-                        ctype = "image/jpeg" if fpath.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                        ctype = (
+                            "image/jpeg"
+                            if fpath.suffix.lower() in (".jpg", ".jpeg")
+                            else "image/png"
+                        )
                         self._send_bytes(fpath.read_bytes(), ctype)
                         return
                     self._send_json({"error": "not found"}, status=404)
@@ -359,6 +498,20 @@ class DraftCastServer:
                 self._send_json({"error": "not found"}, status=404)
 
             def do_POST(self) -> None:
+                self.close_connection = True
+                origin = self.headers.get("Origin", "")
+                if origin and origin != "http://" + self.headers.get("Host", ""):
+                    self._send_json({"error": "Invalid origin"}, 403)
+                    return
+                if self.headers.get_content_type() != "application/json":
+                    self._send_json({"error": "Expected application/json"}, 415)
+                    return
+                try:
+                    self._post()
+                except (ValueError, TypeError, KeyError) as exc:
+                    self._send_json({"error": str(exc)}, 400)
+
+            def _post(self):
                 parsed = urlparse(self.path)
                 path = parsed.path
                 query = parse_qs(parsed.query)
@@ -373,7 +526,7 @@ class DraftCastServer:
 
                 if path == "/api/select":
                     pid = str(data.get("problem_id", ""))
-                    srv_ref.store.select_problem(pid)
+                    srv_ref.store.select_problem(pid, data.get("session_id"))
                     srv_ref.broadcast_state("select")
                     self._send_json({"ok": True, "problem_id": pid})
                     return
@@ -382,7 +535,10 @@ class DraftCastServer:
                     try:
                         meta = srv_ref.store.record_submission(
                             problem_id=str(data.get("problem_id") or "unknown"),
-                            pages=list(data.get("pages") or []),
+                            pages=data.get("pages"),
+                            session_id=data.get("session_id"),
+                            revision=data.get("revision"),
+                            kind=data.get("kind", "submission"),
                             note=str(data.get("note") or ""),
                             problem_title=str(data.get("problem_title") or ""),
                         )
@@ -398,6 +554,8 @@ class DraftCastServer:
                         meta = srv_ref.store.record_question(
                             problem_id=str(data.get("problem_id") or "unknown"),
                             question=str(data.get("question") or ""),
+                            session_id=data.get("session_id"),
+                            revision=data.get("revision"),
                         )
                     except ValueError as exc:
                         self._send_json({"error": str(exc)}, status=400)
@@ -419,6 +577,7 @@ class DraftCastServer:
                         score=str(data.get("score") or ""),
                         summary=str(data.get("summary") or data.get("body") or ""),
                         steps=data.get("steps"),
+                        submission_id=data.get("submission_id"),
                         mastery=str(data.get("mastery") or "needs_review"),
                         next_problem_id=str(data.get("next_problem_id") or ""),
                     )
@@ -434,6 +593,7 @@ class DraftCastServer:
         """Start the HTTP/SSE server in a daemon thread and return its pairing URL."""
         if self._httpd is not None:
             return self.pairing_url
+        self.closed.clear()
         handler = self._make_handler()
         self._httpd = ThreadingHTTPServer((self.host, self.port), handler)
         self._httpd.daemon_threads = True
@@ -456,6 +616,8 @@ class DraftCastServer:
 
     def stop(self) -> None:
         if self._httpd is not None:
+            self.closed.set()
+            self.broker.close()
             self._httpd.shutdown()
             self._httpd.server_close()
             self._httpd = None
@@ -469,7 +631,9 @@ class DraftCastServer:
             "│  DraftCast — Live iPad Apple Pencil ↔ AI Agent Study Desk    │",
             "└──────────────────────────────────────────────────────────────┘",
             f"  iPad URL  : {self.pairing_url}",
-            f"  Desktop   : {self.local_url}?desktop=1" if not self.token else f"  Desktop   : {self.local_url}&desktop=1",
+            f"  Desktop   : {self.local_url}?desktop=1"
+            if not self.token
+            else f"  Desktop   : {self.local_url}&desktop=1",
             f"  QR Page   : http://127.0.0.1:{self.actual_port}/qr",
             f"  Session   : {self.store.root}",
             "",
