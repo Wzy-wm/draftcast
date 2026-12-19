@@ -759,6 +759,124 @@
       gap: 8px;
     }
 
+    /* Settings Panel */
+    .settings-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .settings-section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 6px 0 4px 4px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .setting-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--ink);
+    }
+    .setting-desc {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .setting-note {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #475569;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 11px;
+    }
+
+    /* iOS-style Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 26px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .switch-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #cbd5e1;
+      transition: background 0.18s;
+    }
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      left: 3px;
+      top: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      transition: transform 0.18s;
+    }
+    .switch input:checked + .switch-track {
+      background: var(--primary);
+    }
+    .switch input:checked + .switch-track::after {
+      transform: translateX(18px);
+    }
+
+    .seg-control {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: #475569;
+      font-size: 12px;
+      font-weight: 650;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      color: var(--ink);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+
     .lightbox {
       position: fixed;
       inset: 0;
@@ -832,10 +950,12 @@
     </div>
 
     <div class="topbar-right">
-      <button id="langBtn" class="btn hide-sm" title="Switch Language">EN</button>
       <button id="mistakesBtn" class="btn" title="Mistake Notebook">
         <span data-i18n="mistakes">错题本</span>
         <span id="mistakeCount" class="badge-count" style="display:none">0</span>
+      </button>
+      <button id="settingsBtn" class="btn" title="Settings" aria-label="Settings" style="padding:0 9px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
       <div id="statusPill" class="status-pill">
         <span class="dot"></span>
@@ -918,11 +1038,6 @@
           <button class="tool-btn" data-paper="blank" title="Blank" data-i18n="paperBlank">空白</button>
         </div>
 
-        <!-- Palm Rejection Mode -->
-        <div class="tool-group">
-          <button id="pencilOnlyBtn" class="tool-btn active" title="Reject finger touches while writing with Apple Pencil"></button>
-        </div>
-
         <!-- Undo / Redo / Clear -->
         <div class="tool-group">
           <button id="undoBtn" class="tool-btn" title="Undo" aria-label="Undo">
@@ -988,6 +1103,89 @@
   </div>
 </div>
 
+<!-- Settings Drawer -->
+<div id="settingsBackdrop" class="drawer-backdrop">
+  <div class="drawer" onclick="event.stopPropagation()">
+    <div class="drawer-head">
+      <h2 data-i18n="settingsTitle">设置</h2>
+      <button id="closeSettingsBtn" class="btn">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div>
+        <div class="settings-section-title" data-i18n="secGestures">触控手势与手写笔</div>
+        <div class="settings-group">
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optTwoFingerUndo">双指轻敲撤回</span>
+              <span class="setting-desc" data-i18n="optTwoFingerUndoDesc">双指轻点画布快速撤回上一笔（带防手掌误触过滤）</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optTwoFingerUndo" /><span class="switch-track"></span></span>
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optThreeFingerRedo">三指轻敲重做</span>
+              <span class="setting-desc" data-i18n="optThreeFingerRedoDesc">三指轻点画布恢复刚撤回的笔迹</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optThreeFingerRedo" /><span class="switch-track"></span></span>
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optOneFingerEraser">单指轻敲切换 笔 / 橡皮</span>
+              <span class="setting-desc" data-i18n="optOneFingerEraserDesc">仅「仅 Pencil 书写」模式生效，左手食指一点即切橡皮</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optOneFingerEraser" /><span class="switch-track"></span></span>
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optStylusBtn">手写笔侧键 / 笔尾橡皮</span>
+              <span class="setting-desc" data-i18n="optStylusBtnDesc">自动响应笔尾橡皮端、侧键切换及原生桥接双击事件</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optStylusBtn" /><span class="switch-track"></span></span>
+          </label>
+        </div>
+        <div class="setting-note" style="margin-top:8px" data-i18n="pencilApiNote">
+          说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）系统接口，因此浏览器内无法直接捕获笔身双击；推荐开启上方「单指轻敲切换 笔/橡皮」作为顺手平替。
+        </div>
+      </div>
+
+      <div>
+        <div class="settings-section-title" data-i18n="secCanvas">书写与显示</div>
+        <div class="settings-group">
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optPencilOnly">仅 Apple Pencil 书写</span>
+              <span class="setting-desc" data-i18n="optPencilOnlyDesc">忽略手指涂写以彻底防手掌误触（桌面端可关闭用鼠标写）</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optPencilOnly" /><span class="switch-track"></span></span>
+          </label>
+          <label class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optWatermark">显示画布状态提示</span>
+              <span class="setting-desc" data-i18n="optWatermarkDesc">在画布右上角显示压感与防误触状态</span>
+            </div>
+            <span class="switch"><input type="checkbox" id="optWatermark" /><span class="switch-track"></span></span>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <div class="settings-section-title" data-i18n="secInterface">界面</div>
+        <div class="settings-group">
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-title" data-i18n="optLang">界面语言</span>
+            </div>
+            <div class="seg-control">
+              <button class="seg-btn" id="langZhBtn" type="button">中文</button>
+              <button class="seg-btn" id="langEnBtn" type="button">English</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Fullscreen Handwriting Lightbox -->
 <div id="lightbox" class="lightbox">
   <img id="lightboxImg" alt="Zoomed handwriting" />
@@ -1043,6 +1241,29 @@
       jumpToProblem: "跳到此题重练",
       watermarkPencil: "Apple Pencil 压感已开启 · 防手掌误触",
       watermarkDesktop: "桌面/触控模式 · 鼠标或手指均可书写",
+      settingsTitle: "设置",
+      secGestures: "触控手势与手写笔",
+      optTwoFingerUndo: "双指轻敲撤回",
+      optTwoFingerUndoDesc: "双指轻点画布快速撤回上一笔（带防手掌误触过滤）",
+      optThreeFingerRedo: "三指轻敲重做",
+      optThreeFingerRedoDesc: "三指轻点画布恢复刚撤回的笔迹",
+      optOneFingerEraser: "单指轻敲切换 笔 / 橡皮",
+      optOneFingerEraserDesc: "仅「仅 Pencil 书写」模式生效，左手轻点画布瞬间切换",
+      optStylusBtn: "手写笔侧键 / 笔尾橡皮",
+      optStylusBtnDesc: "自动响应笔尾橡皮端、侧键切换及原生壳 App 桥接双击",
+      pencilApiNote: "说明：iPadOS Safari 暂未向网页开放 Apple Pencil 笔身轻点两下（UIPencilInteraction）接口，浏览器内无法直接捕获笔身双击；推荐开启上方「单指轻敲切换 笔/橡皮」作为零误触平替。",
+      secCanvas: "书写与显示",
+      optPencilOnly: "仅 Apple Pencil 书写",
+      optPencilOnlyDesc: "忽略手指涂写以彻底防手掌误触（桌面端可关闭用鼠标写）",
+      optWatermark: "显示画布状态提示",
+      optWatermarkDesc: "在画布右上角显示压感与防误触状态",
+      secInterface: "界面",
+      optLang: "界面语言",
+      toastUndo: "↶ 已撤回",
+      toastRedo: "↷ 已重做",
+      toastSwitchedEraser: "🧹 已切换为橡皮",
+      toastSwitchedPen: "✏️ 已切回钢笔",
+      toastSwitchedHi: "🖍️ 已切回荧光笔",
     },
     en: {
       hidePanel: "Hide Problem",
@@ -1088,6 +1309,29 @@
       jumpToProblem: "Practice Again",
       watermarkPencil: "Apple Pencil Pressure Ink · Palm Rejection ON",
       watermarkDesktop: "Pointer + Touch Mode · Draw with mouse or stylus",
+      settingsTitle: "Settings",
+      secGestures: "Touch Gestures & Stylus",
+      optTwoFingerUndo: "Two-Finger Tap to Undo",
+      optTwoFingerUndoDesc: "Tap canvas with two fingers to undo (palm-filtered)",
+      optThreeFingerRedo: "Three-Finger Tap to Redo",
+      optThreeFingerRedoDesc: "Tap canvas with three fingers to redo",
+      optOneFingerEraser: "One-Finger Tap Toggle Pen / Eraser",
+      optOneFingerEraserDesc: "Active in Pencil-Only mode — tap canvas with a finger to flip tool",
+      optStylusBtn: "Stylus Barrel Button / Tail Eraser",
+      optStylusBtnDesc: "Supports W3C stylus eraser tips, side buttons & native WKWebView bridge",
+      pencilApiNote: "Note: iPadOS Safari does not expose Apple Pencil's barrel double-tap (UIPencilInteraction) to web pages. Enable One-Finger Tap above as a zero-friction replacement.",
+      secCanvas: "Canvas & Input",
+      optPencilOnly: "Apple Pencil Only",
+      optPencilOnlyDesc: "Ignore finger ink for strict palm rejection (disable on desktop)",
+      optWatermark: "Show Canvas Status Hint",
+      optWatermarkDesc: "Display input mode hint at top-right corner of canvas",
+      secInterface: "Interface",
+      optLang: "Language",
+      toastUndo: "↶ Undo",
+      toastRedo: "↷ Redo",
+      toastSwitchedEraser: "🧹 Eraser",
+      toastSwitchedPen: "✏️ Pen",
+      toastSwitchedHi: "🖍️ Highlighter",
     },
   };
 
@@ -1103,10 +1347,11 @@
       const key = el.getAttribute("data-i18n");
       if (key) el.textContent = t(key);
     });
-    document.getElementById("langBtn").textContent = lang === "zh" ? "EN" : "中文";
+    document.getElementById("langZhBtn").classList.toggle("active", lang === "zh");
+    document.getElementById("langEnBtn").classList.toggle("active", lang === "en");
     document.getElementById("togglePanelBtn").querySelector("span").textContent =
       document.getElementById("leftPane").classList.contains("hidden") ? t("showPanel") : t("hidePanel");
-    updatePencilButton();
+    updateCanvasHints();
     renderStatus();
     if (appState) {
       renderFeedback(appState);
@@ -1232,7 +1477,40 @@
   const stage = document.getElementById("canvasStage");
 
   const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
-  let pencilOnly = DESKTOP_MODE ? false : isTouchDevice;
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem("draftcast_settings_v1");
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {};
+  }
+  const savedSettings = loadSettings();
+  const settings = {
+    twoFingerUndo: savedSettings.twoFingerUndo !== undefined ? !!savedSettings.twoFingerUndo : true,
+    threeFingerRedo: savedSettings.threeFingerRedo !== undefined ? !!savedSettings.threeFingerRedo : true,
+    oneFingerEraser: savedSettings.oneFingerEraser !== undefined ? !!savedSettings.oneFingerEraser : false,
+    stylusButtons: savedSettings.stylusButtons !== undefined ? !!savedSettings.stylusButtons : true,
+    showWatermark: savedSettings.showWatermark !== undefined ? !!savedSettings.showWatermark : true,
+    pencilOnly:
+      DESKTOP_MODE
+        ? false
+        : savedSettings.pencilOnly !== undefined
+        ? !!savedSettings.pencilOnly
+        : isTouchDevice,
+  };
+  if (savedSettings.lang === "zh" || savedSettings.lang === "en") {
+    lang = savedSettings.lang;
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem("draftcast_settings_v1", JSON.stringify({ ...settings, lang }));
+    } catch {}
+  }
+
+  let pencilOnly = settings.pencilOnly;
+  let lastDrawTool = "pen"; // remembers pen vs highlighter when toggling eraser
 
   const PEN_COLORS = ["#0f172a", "#1d4ed8", "#dc2626", "#15803d"];
   const HI_COLORS = ["#facc15", "#38bdf8", "#fb7185", "#4ade80"];
@@ -1549,17 +1827,125 @@
     return [x, y, Math.min(1, Math.max(0.15, p))];
   }
 
+  // ==================== Multi-Finger Tap Gestures (Undo / Redo / Toggle Eraser) ====================
+  let lastPenActivityAt = 0;
+  let strokeStartedAt = 0;
+  const touchGesture = {
+    active: new Map(), // pointerId -> { x, y }
+    maxFingers: 0,
+    startAt: 0,
+    moved: false,
+    cancelled: false,
+  };
+
+  function resetTouchGesture() {
+    touchGesture.active.clear();
+    touchGesture.maxFingers = 0;
+    touchGesture.startAt = 0;
+    touchGesture.moved = false;
+    touchGesture.cancelled = false;
+  }
+
+  function performUndo(showFeedback = false) {
+    const pg = pages[pageIndex];
+    if (pg && pg.strokes.length > 0) {
+      pg.redo.push(pg.strokes.pop());
+      redraw();
+      saveDraftLocal();
+      if (showFeedback) showToast(t("toastUndo"));
+    }
+  }
+
+  function performRedo(showFeedback = false) {
+    const pg = pages[pageIndex];
+    if (pg && pg.redo.length > 0) {
+      pg.strokes.push(pg.redo.pop());
+      redraw();
+      saveDraftLocal();
+      if (showFeedback) showToast(t("toastRedo"));
+    }
+  }
+
+  function toggleEraserTool(showFeedback = true) {
+    if (currentTool === "eraser") {
+      setTool(lastDrawTool || "pen");
+      if (showFeedback) {
+        showToast(lastDrawTool === "highlighter" ? t("toastSwitchedHi") : t("toastSwitchedPen"));
+      }
+    } else {
+      lastDrawTool = currentTool;
+      setTool("eraser");
+      if (showFeedback) showToast(t("toastSwitchedEraser"));
+    }
+  }
+
+  // Native WKWebView bridge hook for Apple Pencil UIPencilInteraction double-tap
+  window.__draftcastPencilDoubleTap = () => {
+    if (settings.stylusButtons) toggleEraserTool(true);
+  };
+
   canvas.addEventListener("pointerdown", (e) => {
-    if (!pointerAllowed(e)) return;
-    if (e.button !== 0 && e.pointerType === "mouse") return;
     closeStrokePopover();
+
+    // 1. Track finger touches for Procreate-style 2-finger Undo / 3-finger Redo / 1-finger Eraser toggle
+    if (e.pointerType === "touch") {
+      const now = Date.now();
+      if (touchGesture.active.size === 0) {
+        touchGesture.startAt = now;
+        touchGesture.maxFingers = 0;
+        touchGesture.moved = false;
+        touchGesture.cancelled = (now - lastPenActivityAt) < 240;
+      }
+      touchGesture.active.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      touchGesture.maxFingers = Math.max(touchGesture.maxFingers, touchGesture.active.size);
+
+      // Palm rejection: large touch area cancels tap gesture
+      if ((e.width || 0) > 44 || (e.height || 0) > 44) {
+        touchGesture.cancelled = true;
+      }
+
+      // If 2+ fingers land within 110ms of a touch-drawn stroke starting, abort the stray stroke
+      if (touchGesture.active.size >= 2 && activeStroke && (now - strokeStartedAt) < 120) {
+        activeStroke = null;
+        activePointerId = null;
+        redraw();
+      }
+      if (touchGesture.active.size >= 2) {
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (e.pointerType === "pen") {
+      lastPenActivityAt = Date.now();
+      touchGesture.cancelled = true;
+      // Stylus barrel side-button click (button === 2) toggles pen/eraser
+      if (settings.stylusButtons && e.button === 2) {
+        e.preventDefault();
+        toggleEraserTool(true);
+        return;
+      }
+    }
+
+    if (!pointerAllowed(e)) return;
+    if (e.button !== 0 && e.button !== 5 && e.pointerType === "mouse") return;
+
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     activePointerId = e.pointerId;
+    strokeStartedAt = Date.now();
+
+    // W3C stylus tail-eraser detection (button === 5 or buttons bit 32)
+    const isTailEraser =
+      settings.stylusButtons &&
+      e.pointerType === "pen" &&
+      (e.button === 5 || ((e.buttons || 0) & 32) !== 0);
+    const strokeTool = isTailEraser ? "eraser" : currentTool;
+
     activeStroke = {
-      tool: currentTool,
+      tool: strokeTool,
       color: activeColor(),
-      size: activeSize(),
+      size: strokeTool === "eraser" ? toolSizes.eraser : activeSize(),
       pressure: pressureSensitivity,
       points: [getPoint(e)],
     };
@@ -1567,6 +1953,18 @@
   }, { passive: false });
 
   canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" && touchGesture.active.has(e.pointerId)) {
+      const start = touchGesture.active.get(e.pointerId);
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (dx * dx + dy * dy > 18 * 18) {
+        touchGesture.moved = true;
+      }
+    }
+    if (e.pointerType === "pen") {
+      lastPenActivityAt = Date.now();
+    }
+
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
     const coalesced = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
@@ -1586,13 +1984,39 @@
   }, { passive: false });
 
   function finishStroke(e) {
+    if (e.pointerType === "pen") {
+      lastPenActivityAt = Date.now();
+    }
+
+    if (e.pointerType === "touch" && touchGesture.active.has(e.pointerId)) {
+      touchGesture.active.delete(e.pointerId);
+      if (touchGesture.active.size === 0) {
+        const elapsed = Date.now() - touchGesture.startAt;
+        const okTap = !touchGesture.moved && !touchGesture.cancelled && (Date.now() - lastPenActivityAt) >= 220;
+        const fingers = touchGesture.maxFingers;
+        resetTouchGesture();
+
+        if (okTap) {
+          if (fingers === 2 && elapsed <= 340 && settings.twoFingerUndo) {
+            performUndo(true);
+            return;
+          }
+          if (fingers === 3 && elapsed <= 380 && settings.threeFingerRedo) {
+            performRedo(true);
+            return;
+          }
+          if (fingers === 1 && elapsed <= 240 && pencilOnly && settings.oneFingerEraser) {
+            toggleEraserTool(true);
+            return;
+          }
+        }
+      }
+    }
+
     if (!activeStroke || e.pointerId !== activePointerId) return;
     e.preventDefault();
     const pg = pages[pageIndex];
     pg.strokes.push(activeStroke);
-    if (pg.strokes.length > 600) {
-      // Keep generous history
-    }
     pg.redo = [];
     activeStroke = null;
     activePointerId = null;
@@ -1601,7 +2025,10 @@
   }
 
   canvas.addEventListener("pointerup", finishStroke, { passive: false });
-  canvas.addEventListener("pointercancel", finishStroke, { passive: false });
+  canvas.addEventListener("pointercancel", (e) => {
+    if (e.pointerType === "touch") touchGesture.cancelled = true;
+    finishStroke(e);
+  }, { passive: false });
 
   // Block iPadOS accidental double-tap zoom, pinch zoom & long-press callouts on canvas
   ["touchstart", "touchmove", "touchend", "touchcancel", "gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu"].forEach((evName) => {
@@ -1819,6 +2246,9 @@
   });
 
   function setTool(tool) {
+    if (tool === "pen" || tool === "highlighter") {
+      lastDrawTool = tool;
+    }
     currentTool = tool;
     document.querySelectorAll("[data-tool]").forEach((b) => {
       b.classList.toggle("active", b.dataset.tool === tool);
@@ -1840,37 +2270,14 @@
     });
   });
 
-  function updatePencilButton() {
-    const btn = document.getElementById("pencilOnlyBtn");
-    btn.classList.toggle("active", pencilOnly);
-    btn.textContent = pencilOnly ? t("pencilOn") : t("pencilOff");
-    document.getElementById("canvasWatermark").textContent = pencilOnly
-      ? t("watermarkPencil")
-      : t("watermarkDesktop");
+  function updateCanvasHints() {
+    const wm = document.getElementById("canvasWatermark");
+    wm.style.display = settings.showWatermark ? "block" : "none";
+    wm.textContent = pencilOnly ? t("watermarkPencil") : t("watermarkDesktop");
   }
 
-  document.getElementById("pencilOnlyBtn").addEventListener("click", () => {
-    pencilOnly = !pencilOnly;
-    updatePencilButton();
-  });
-
-  document.getElementById("undoBtn").addEventListener("click", () => {
-    const pg = pages[pageIndex];
-    if (pg.strokes.length > 0) {
-      pg.redo.push(pg.strokes.pop());
-      redraw();
-      saveDraftLocal();
-    }
-  });
-
-  document.getElementById("redoBtn").addEventListener("click", () => {
-    const pg = pages[pageIndex];
-    if (pg.redo.length > 0) {
-      pg.strokes.push(pg.redo.pop());
-      redraw();
-      saveDraftLocal();
-    }
-  });
+  document.getElementById("undoBtn").addEventListener("click", () => performUndo(false));
+  document.getElementById("redoBtn").addEventListener("click", () => performRedo(false));
 
   document.getElementById("clearBtn").addEventListener("click", () => {
     const pg = pages[pageIndex];
@@ -2243,8 +2650,72 @@
     document.getElementById("lightbox").classList.remove("open");
   });
 
-  document.getElementById("langBtn").addEventListener("click", () => {
-    lang = lang === "zh" ? "en" : "zh";
+  // ==================== Settings Drawer Bindings ====================
+  const settingsBackdrop = document.getElementById("settingsBackdrop");
+  const optTwoFingerUndo = document.getElementById("optTwoFingerUndo");
+  const optThreeFingerRedo = document.getElementById("optThreeFingerRedo");
+  const optOneFingerEraser = document.getElementById("optOneFingerEraser");
+  const optStylusBtn = document.getElementById("optStylusBtn");
+  const optPencilOnly = document.getElementById("optPencilOnly");
+  const optWatermark = document.getElementById("optWatermark");
+
+  function syncSettingsUI() {
+    optTwoFingerUndo.checked = settings.twoFingerUndo;
+    optThreeFingerRedo.checked = settings.threeFingerRedo;
+    optOneFingerEraser.checked = settings.oneFingerEraser;
+    optStylusBtn.checked = settings.stylusButtons;
+    optPencilOnly.checked = pencilOnly;
+    optWatermark.checked = settings.showWatermark;
+    updateCanvasHints();
+  }
+
+  document.getElementById("settingsBtn").addEventListener("click", () => {
+    syncSettingsUI();
+    settingsBackdrop.classList.add("open");
+  });
+  document.getElementById("closeSettingsBtn").addEventListener("click", () => {
+    settingsBackdrop.classList.remove("open");
+  });
+  settingsBackdrop.addEventListener("click", () => {
+    settingsBackdrop.classList.remove("open");
+  });
+
+  optTwoFingerUndo.addEventListener("change", () => {
+    settings.twoFingerUndo = optTwoFingerUndo.checked;
+    saveSettings();
+  });
+  optThreeFingerRedo.addEventListener("change", () => {
+    settings.threeFingerRedo = optThreeFingerRedo.checked;
+    saveSettings();
+  });
+  optOneFingerEraser.addEventListener("change", () => {
+    settings.oneFingerEraser = optOneFingerEraser.checked;
+    saveSettings();
+  });
+  optStylusBtn.addEventListener("change", () => {
+    settings.stylusButtons = optStylusBtn.checked;
+    saveSettings();
+  });
+  optPencilOnly.addEventListener("change", () => {
+    pencilOnly = optPencilOnly.checked;
+    settings.pencilOnly = pencilOnly;
+    updateCanvasHints();
+    saveSettings();
+  });
+  optWatermark.addEventListener("change", () => {
+    settings.showWatermark = optWatermark.checked;
+    updateCanvasHints();
+    saveSettings();
+  });
+
+  document.getElementById("langZhBtn").addEventListener("click", () => {
+    lang = "zh";
+    saveSettings();
+    applyI18n();
+  });
+  document.getElementById("langEnBtn").addEventListener("click", () => {
+    lang = "en";
+    saveSettings();
     applyI18n();
   });
 
@@ -2287,6 +2758,7 @@
     new ResizeObserver(() => requestAnimationFrame(resizeCanvas)).observe(stage);
   }
 
+  syncSettingsUI();
   applyI18n();
   syncToolbarUI();
   resizeCanvas();
