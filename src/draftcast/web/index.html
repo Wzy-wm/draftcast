@@ -56,6 +56,12 @@
       color: var(--ink);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
       overscroll-behavior: none;
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button, select, input, .topbar, .toolbar, .bottombar {
+      touch-action: manipulation;
     }
 
     .app {
@@ -503,11 +509,11 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 4px;
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 6px 10px;
+      padding: 5px 8px;
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
       user-select: none;
       -webkit-user-select: none;
@@ -516,8 +522,8 @@
     .tool-group {
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding-right: 8px;
+      gap: 3px;
+      padding-right: 6px;
       border-right: 1px solid var(--line);
     }
     .tool-group:last-child {
@@ -526,20 +532,21 @@
     }
 
     .tool-btn {
-      height: 32px;
-      min-width: 32px;
-      padding: 0 9px;
+      height: 30px;
+      min-width: 30px;
+      padding: 0 7px;
       border-radius: 8px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--ink);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
+      white-space: nowrap;
     }
     .tool-btn:hover { background: #f1f5f9; }
     .tool-btn.active {
@@ -549,8 +556,8 @@
     }
 
     .swatch {
-      width: 24px;
-      height: 24px;
+      width: 20px;
+      height: 20px;
       border-radius: 50%;
       border: 2px solid #fff;
       box-shadow: 0 0 0 1.5px #cbd5e1;
@@ -564,15 +571,16 @@
     }
 
     .size-dot-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
+      width: 26px;
+      height: 28px;
+      border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      padding: 0;
     }
     .size-dot-btn.active {
       background: var(--primary-soft);
@@ -877,8 +885,12 @@
 
         <!-- Undo / Redo / Clear -->
         <div class="tool-group">
-          <button id="undoBtn" class="tool-btn" title="Undo">↶</button>
-          <button id="redoBtn" class="tool-btn" title="Redo">↷</button>
+          <button id="undoBtn" class="tool-btn" title="Undo" aria-label="Undo">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          </button>
+          <button id="redoBtn" class="tool-btn" title="Redo" aria-label="Redo">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+          </button>
           <button id="clearBtn" class="tool-btn" title="Clear current page" data-i18n="clearPage">清页</button>
         </div>
       </div>
@@ -1239,6 +1251,13 @@
 
   function drawPaper(targetCtx, width, height, paper) {
     targetCtx.save();
+    // Always wipe the entire backing bitmap in physical pixels to prevent any edge residue
+    targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+    targetCtx.fillStyle = "#ffffff";
+    targetCtx.fillRect(0, 0, targetCtx.canvas.width, targetCtx.canvas.height);
+    targetCtx.restore();
+
+    targetCtx.save();
     targetCtx.fillStyle = "#ffffff";
     targetCtx.fillRect(0, 0, width, height);
 
@@ -1422,12 +1441,37 @@
   canvas.addEventListener("pointerup", finishStroke, { passive: false });
   canvas.addEventListener("pointercancel", finishStroke, { passive: false });
 
-  // Block iPadOS accidental double-tap zoom & long-press callouts on the canvas stage
-  ["touchstart", "touchmove", "gesturestart", "dblclick", "contextmenu"].forEach((evName) => {
+  // Block iPadOS accidental double-tap zoom, pinch zoom & long-press callouts on canvas
+  ["touchstart", "touchmove", "touchend", "touchcancel", "gesturestart", "gesturechange", "gestureend", "dblclick", "contextmenu"].forEach((evName) => {
     stage.addEventListener(evName, (e) => {
-      if (e.target === canvas) e.preventDefault();
+      e.preventDefault();
     }, { passive: false });
   });
+
+  // Global iPadOS double-tap zoom killer on non-interactive regions
+  // (Interactive buttons rely on CSS `touch-action: manipulation` so rapid Undo/Redo taps never drop)
+  let lastTouchEndAt = 0;
+  document.addEventListener("touchend", (e) => {
+    if (e.target && e.target.closest && e.target.closest("button, a, summary, input, textarea, select, label")) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTouchEndAt <= 380) {
+      e.preventDefault();
+    }
+    lastTouchEndAt = now;
+  }, { passive: false });
+
+  ["gesturestart", "gesturechange", "gestureend"].forEach((evName) => {
+    document.addEventListener(evName, (e) => e.preventDefault(), { passive: false });
+  });
+
+  document.addEventListener("dblclick", (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag !== "INPUT" && tag !== "TEXTAREA") {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   function renderPageToPngDataUrl(pg) {
     const rect = stage.getBoundingClientRect();
@@ -1967,6 +2011,9 @@
     }
   });
   window.addEventListener("resize", () => requestAnimationFrame(resizeCanvas));
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => requestAnimationFrame(resizeCanvas)).observe(stage);
+  }
 
   applyI18n();
   resizeCanvas();
