@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TextIO
 
 from . import __version__
-from .qr import render_terminal_qr
+from .qr import render_png_qr, render_terminal_qr
 from .server import DraftCastServer
 from .storage import SessionStore, list_builtin_packs
 
@@ -47,6 +47,10 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "session_dir": {
                     "type": "string",
                     "description": "Optional directory path to persist session problems, handwriting PNGs, and mistakes.",
+                },
+                "reset_problems": {
+                    "type": "boolean",
+                    "description": "If true, clear existing problems in the session before pushing new ones.",
                 },
             },
         },
@@ -214,17 +218,29 @@ class DraftCastMCPServer:
         pack: Optional[str] = None,
         port: Optional[int] = None,
         session_dir: Optional[str] = None,
+        reset_problems: bool = False,
     ) -> DraftCastServer:
         target_dir = Path(session_dir).expanduser().resolve() if session_dir else self.default_session_dir
+        chosen_pack = pack or self.default_pack
         if self.store is None or (session_dir and target_dir != self.store.root):
             if self.http_server is not None:
                 self.http_server.stop()
                 self.http_server = None
-            self.store = SessionStore(target_dir, pack=pack or self.default_pack)
+            self.store = SessionStore(
+                target_dir,
+                pack=chosen_pack,
+                seed_default_pack=False,
+            )
+            if reset_problems and not pack:
+                self.store.clear_problems()
         elif pack:
             self.store.load_pack(pack, replace=True)
             if self.http_server is not None:
                 self.http_server.broadcast_state("pack_loaded")
+        elif reset_problems:
+            self.store.clear_problems()
+            if self.http_server is not None:
+                self.http_server.broadcast_state("cleared")
 
         if self.http_server is None:
             token = secrets.token_urlsafe(8) if self.secure else None
@@ -263,13 +279,18 @@ class DraftCastMCPServer:
                     pack=args.get("pack"),
                     port=args.get("port"),
                     session_dir=args.get("session_dir"),
+                    reset_problems=bool(args.get("reset_problems", False)),
                 )
                 assert self.store is not None
                 qr_ascii = render_terminal_qr(srv.pairing_url, border=2, invert=True)
+                qr_png_path = self.store.root / "pair_qr.png"
+                qr_png_path.write_bytes(render_png_qr(srv.pairing_url))
                 payload = {
                     "pairing_url": srv.pairing_url,
                     "local_url": srv.local_url,
                     "qr_page_url": f"http://127.0.0.1:{srv.actual_port}/qr",
+                    "qr_png_url": f"http://127.0.0.1:{srv.actual_port}/qr.png",
+                    "qr_png_path": str(qr_png_path),
                     "session_dir": str(self.store.root),
                     "problem_count": len(self.store.list_problems()),
                     "problems": [{"id": p["id"], "title": p["title"]} for p in self.store.list_problems()],

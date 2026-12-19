@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-from .qr import render_svg_qr, render_terminal_qr
+from .qr import render_png_qr, render_svg_qr, render_terminal_qr
 from .storage import SessionStore
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -238,6 +238,9 @@ class DraftCastServer:
                     return
                 if path == "/icon.svg":
                     self._send_bytes((WEB_DIR / "icon.svg").read_bytes(), "image/svg+xml")
+                    return
+                if path == "/qr.png":
+                    self._send_bytes(render_png_qr(srv_ref.pairing_url), "image/png")
                     return
 
                 if path == "/qr":

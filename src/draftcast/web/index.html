@@ -1234,6 +1234,8 @@
       jumpToProblem: "跳到此题重练",
       watermarkPencil: "Apple Pencil 压感已开启 · 防手掌误触",
       watermarkDesktop: "桌面/触控模式 · 鼠标或手指均可书写",
+      emptyProblemTitle: "已连接到 AI Agent",
+      emptyProblemBody: "等待电脑端 AI 为你推送第一道练习题……你也可以直接把疑问写在右侧画布上提交。",
       settingsTitle: "设置",
       secGestures: "触控手势与手写笔",
       optTwoFingerUndo: "双指轻敲撤回",
@@ -1302,6 +1304,8 @@
       jumpToProblem: "Practice Again",
       watermarkPencil: "Apple Pencil Pressure Ink · Palm Rejection ON",
       watermarkDesktop: "Pointer + Touch Mode · Draw with mouse or stylus",
+      emptyProblemTitle: "Connected to AI Agent",
+      emptyProblemBody: "Waiting for your AI agent to cast the first problem… You can also handwrite anything on the canvas and tap Submit.",
       settingsTitle: "Settings",
       secGestures: "Touch Gestures & Stylus",
       optTwoFingerUndo: "Two-Finger Tap to Undo",
@@ -2434,8 +2438,12 @@
     const probs = state.problems || [];
     const prob = probs.find((p) => p.id === activeProblemId) || probs[0];
     if (!prob) {
-      document.getElementById("problemTitle").textContent = "Waiting for AI to cast a problem…";
-      document.getElementById("problemBody").innerHTML = "";
+      document.getElementById("problemMeta").innerHTML = "";
+      document.getElementById("problemTitle").textContent = t("emptyProblemTitle");
+      document.getElementById("problemSubtitle").style.display = "none";
+      document.getElementById("problemDiagram").style.display = "none";
+      document.getElementById("hintBox").style.display = "none";
+      document.getElementById("problemBody").innerHTML = `<p style="color:var(--muted)">${escapeHtml(t("emptyProblemBody"))}</p>`;
       return;
     }
 

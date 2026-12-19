@@ -60,6 +60,8 @@ def test_mcp_lifecycle_and_bidirectional_loop(tmp_path: Path):
         start_data = json.loads(start_res["result"]["content"][0]["text"])
         assert start_data["problem_count"] == 3
         assert "terminal_qr" in start_data
+        assert Path(start_data["qr_png_path"]).exists()
+        assert Path(start_data["qr_png_path"]).read_bytes().startswith(b"\x89PNG")
         local_url = start_data["local_url"].rstrip("/")
 
         # 4. Push custom problem
@@ -158,6 +160,26 @@ def test_mcp_lifecycle_and_bidirectional_loop(tmp_path: Path):
         )
         md_path = Path(json.loads(exp_res["result"]["content"][0]["text"])["markdown_path"])
         assert md_path.exists()
+    finally:
+        if mcp.http_server is not None:
+            mcp.http_server.stop()
+
+
+def test_mcp_starts_clean_empty_when_no_pack(tmp_path: Path):
+    mcp = DraftCastMCPServer(default_session_dir=tmp_path / "empty_sess", default_port=0)
+    try:
+        res = mcp.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "start_session", "arguments": {"port": 0}},
+            }
+        )
+        data = json.loads(res["result"]["content"][0]["text"])
+        assert data["problem_count"] == 0
+        assert data["problems"] == []
+        assert Path(data["qr_png_path"]).exists()
     finally:
         if mcp.http_server is not None:
             mcp.http_server.stop()

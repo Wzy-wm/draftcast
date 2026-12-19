@@ -40,7 +40,7 @@ flowchart LR
 
     A -- "1. push_problem (Markdown + LaTeX + SVG)" --> B
     B -- "2. Live SSE push" --> C
-    C -- "3. Submit multi-page Apple Pencil ink\n(or follow-up question)" --> B
+    C -- "3. Submit multi-page Apple Pencil ink\n(write steps or questions directly on paper)" --> B
     B -- "4. wait_for_submission\n(returns inline PNG + metadata)" --> A
     A -- "5. push_feedback\n(score + red-pen steps + next drill)" --> B
     B -- "6. Instant red-pen card + Mistake Notebook" --> C
@@ -57,19 +57,23 @@ flowchart LR
 
 ## Features
 
-- **Native-Feeling Apple Pencil Canvas (Zero Install)**
-  - Dual-layer vector ink engine: smooth quadratic pressure strokes (`PointerEvent.pressure`), **GoodNotes-style eraser** (`destination-out` that never damages paper lines!), and crisp HiDPI export.
-  - Battle-tested iPadOS ergonomics: **Pencil Only** palm rejection, blocked double-tap zoom & long-press menus, **4 switchable paper styles** (Dot Grid / Coord Grid / Ruled / Blank), multi-page scratchpad, undo/redo, `localStorage` draft recovery, and **PWA Add-to-Home-Screen fullscreen**.
-- **Scan-to-Pair over LAN**
-  - Built-in **zero-dependency ISO QR code generator** prints a scannable QR code directly in your terminal (plus a clean desktop `/qr` pairing page) and optionally supports `--secure` pairing tokens.
+- **Native-Feeling Apple Pencil Canvas (Zero Install, Pure-Ink Minimal UI)**
+  - **Dual-layer vector ink engine**: smooth quadratic pressure strokes (`PointerEvent.pressure` + EMA lift-jitter smoothing), **continuous width & pressure sensitivity sliders** with live S-curve preview, **GoodNotes-style eraser** (`destination-out` that never damages paper dots/grid/lines), and crisp HiDPI export.
+  - **Streak-free behind-ink highlighter**: single continuous chisel path composited behind ink (`destination-over`) with its own pastel stationery palette — never beads up or washes out black equations.
+  - **Battle-tested iPadOS ergonomics**: strict **Apple Pencil Only** palm rejection, blocked double-tap & pinch zoom, **native TouchEvent two-finger tap Undo & three-finger tap Redo**, **4 switchable paper styles** (Dot Grid / Coord Grid / Ruled / Blank), multi-page scratchpad, `localStorage` draft recovery, an iOS-style **Settings drawer**, and **PWA Add-to-Home-Screen fullscreen**.
+  - **Zero typing clutter**: no text input boxes on the tablet — write your steps *or* questions directly with your Apple Pencil and tap Submit.
+- **Scan-to-Pair over LAN (VPN / Proxy TUN-Safe)**
+  - Built-in **zero-dependency ISO QR encoder** prints a scannable Unicode QR code in the terminal, serves `/qr` & `/qr.png`, and writes `pair_qr.png` for GUI agents.
+  - Automatically skips Clash / Surge / Mihomo Fake-IP TUN interfaces (`198.18.0.0/15`) to find your real Wi-Fi LAN IP, with optional `--secure` pairing tokens.
 - **Rich Problem & Red-Pen Feedback Cards**
   - **Markdown + KaTeX math (`$...$` / `$$...$$`)** + **inline SVG diagrams** in problems and feedback.
   - Real-time **Server-Sent Events (SSE)** push updates.
-  - Structured step-by-step rubric checklist (`✅` / `❌` / `⚠️`), expandable **submitted handwriting comparison**, and an **in-tablet follow-up question box** (supports iPad voice dictation!).
+  - Structured step-by-step rubric checklist (`✅` / `❌` / `⚠️`) and expandable **submitted handwriting comparison** lightbox.
 - **Automatic Mistake Notebook & Export**
   - Tracks `mastered` / `needs_review` / `retry` status locally in `.draftcast/`, surfaces a slide-over Mistake Drawer on iPad, and exports a portable **Markdown review notebook** with embedded Apple Pencil scans.
 - **Zero-Dependency Standard MCP Server + Universal Skill**
   - Pure Python 3.10+ stdlib (`Pillow` optional for vertical multi-page PNG stitching).
+  - MCP `start_session` starts clean (zero stray demo problems) unless a pack is requested, ready to cast problems directly from your local PDFs/notes.
   - Ships with [`skills/draftcast/SKILL.md`](skills/draftcast/SKILL.md) ready for Claude Code, Antigravity, Cursor, and Codex.
 
 ---
@@ -152,8 +156,8 @@ pytest -v
 
 ## Roadmap
 
-- [x] **v0.1**: Zero-dep LAN server + SSE + terminal QR + dual-layer Apple Pencil canvas + KaTeX + SVG diagrams + MCP stdio server + Agent Skill + Mistake Notebook Markdown export
-- [ ] **v0.2**: Standalone **BYOK mode** (bring your own Gemini / OpenAI / Anthropic / Qwen-VL / Ollama key — no coding agent required)
+- [x] **v0.1**: Zero-dep LAN server + SSE + terminal & PNG QR + dual-layer Apple Pencil canvas + continuous width/pressure sliders + behind-ink highlighter + 2/3-finger undo/redo + KaTeX/SVG + MCP stdio server + Agent Skill + Mistake Notebook Markdown export
+- [ ] **v0.2**: Standalone **BYOK mode** (bring your own Gemini / OpenAI / Anthropic / Qwen-VL / Ollama key — no coding agent required) + Scribble-to-Erase gesture
 - [ ] **v0.3**: Visual red-ink coordinate annotations overlaid directly onto submitted handwriting PNGs
 - [ ] **v0.4**: One-click Typst PDF & Anki `.apkg` export from the Mistake Notebook
 

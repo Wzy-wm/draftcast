@@ -1,6 +1,6 @@
 """Tests for DraftCast's pure-Python ISO/IEC 18004 QR encoder."""
 
-from draftcast.qr import make_qr_matrix, render_svg_qr, render_terminal_qr
+from draftcast.qr import make_qr_matrix, render_png_qr, render_svg_qr, render_terminal_qr
 
 
 def _has_finder_at(mat, top, left):
@@ -49,3 +49,7 @@ def test_qr_renderers():
     assert svg.startswith("<svg ")
     assert "</svg>" in svg
     assert "<rect " in svg
+
+    png = render_png_qr(url)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(png) > 150

@@ -30,12 +30,13 @@ Before casting the first problem, inspect whatever study files the user placed i
 order them from **confidence-building fundamentals → exam-level multi-step problems**.
 
 ### Step 2 — Launch DraftCast & Pair the iPad
-1. Call `start_session` (pass `pack` if the user wants a built-in demo pack like `cs-networks`,
-   `calculus`, or `algorithms`, or omit `pack` and push custom problems tailored to their course).
+1. Call `start_session`:
+   - Pass `pack` (e.g. `cs-networks`, `calculus`, `algorithms`) ONLY if the user wants a built-in demo pack.
+   - Otherwise omit `pack` (or pass `reset_problems: true`) so the session starts clean and holds ONLY the problems you tailor from the user's own study files.
 2. Show the student:
    - The **LAN pairing URL** (`http://<lan-ip>:<port>/`)
-   - The **terminal QR code** (or desktop `/qr` link) so they can scan with the iPad Camera
-   - A reminder to turn on **"Pencil Only"** mode on the iPad toolbar for seamless palm rejection.
+   - The **QR code** (`terminal_qr` in CLI agents, or open/display `qr_png_path` / `qr_page_url` in GUI agents) so they can scan with the iPad Camera
+   - Note that two-finger tap undoes and three-finger tap redoes, and any question can be handwritten directly on the canvas before tapping Submit.
 
 ### Step 3 — Cast One Crisp Problem at a Time
 Use `push_problem` with clean Markdown + LaTeX (`$...$` and `$$...$$`):

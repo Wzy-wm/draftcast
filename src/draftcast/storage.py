@@ -123,7 +123,12 @@ def _normalize_problem(item: Dict[str, Any], index: int = 1) -> Dict[str, Any]:
 class SessionStore:
     """Thread-safe local session store for a DraftCast study session."""
 
-    def __init__(self, session_dir: Path, pack: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        session_dir: Path,
+        pack: Optional[str] = None,
+        seed_default_pack: bool = True,
+    ) -> None:
         self.root = Path(session_dir).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.submissions_dir = self.root / "submissions"
@@ -140,14 +145,29 @@ class SessionStore:
         if pack:
             self.load_pack(pack, replace=True)
         elif not self.problems_path.exists():
-            # Seed with a friendly welcome/default pack if available
-            packs = list_builtin_packs()
-            if packs:
-                self.load_pack(packs[0]["path"], replace=True)
+            if seed_default_pack:
+                packs = list_builtin_packs()
+                preferred = next((p for p in packs if p["name"] == "cs-networks"), None) or (
+                    packs[0] if packs else None
+                )
+                if preferred:
+                    self.load_pack(preferred["path"], replace=True)
+                else:
+                    _atomic_write_json(self.problems_path, [])
             else:
                 _atomic_write_json(self.problems_path, [])
 
         self._ensure_state()
+
+    def clear_problems(self) -> None:
+        with self._lock:
+            _atomic_write_json(self.problems_path, [])
+            state = self._ensure_state()
+            state["current_problem_id"] = ""
+            state["force_problem_sync"] = True
+            state["status"] = "ready"
+            state["feedback"] = None
+            self._write_state(state)
 
     def _ensure_state(self) -> Dict[str, Any]:
         with self._lock:

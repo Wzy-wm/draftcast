@@ -7,6 +7,8 @@ Renders both compact Unicode half-block terminal QR codes and clean SVG.
 
 from __future__ import annotations
 
+import struct
+import zlib
 from typing import List, Tuple
 
 # (version, total_codewords, ec_codewords_per_block, num_blocks, alignment_centers)
@@ -403,3 +405,48 @@ def render_svg_qr(text: str, border: int = 3, module_px: int = 6) -> str:
         f'<rect width="{dim}" height="{dim}" fill="#ffffff"/>'
         f'<g fill="#0f172a">{body}</g></svg>'
     )
+
+
+def render_png_qr(text: str, border: int = 4, module_px: int = 10) -> bytes:
+    """Render a crisp standalone grayscale PNG QR code using pure Python stdlib."""
+    matrix = make_qr_matrix(text)
+    size = len(matrix)
+    dim = (size + border * 2) * module_px
+
+    # Build raw PNG scanlines (filter byte 0 + grayscale pixels: 255=white, 15=near-black)
+    rows = bytearray()
+    white_row = bytes([0]) + bytes([255] * dim)
+    for _ in range(border * module_px):
+        rows.extend(white_row)
+
+    left_pad = bytes([255] * (border * module_px))
+    right_pad = left_pad
+    dark_block = bytes([15] * module_px)
+    light_block = bytes([255] * module_px)
+
+    for r_vals in matrix:
+        line = bytearray([0])
+        line.extend(left_pad)
+        for v in r_vals:
+            line.extend(dark_block if v else light_block)
+        line.extend(right_pad)
+        line_bytes = bytes(line)
+        for _ in range(module_px):
+            rows.extend(line_bytes)
+
+    for _ in range(border * module_px):
+        rows.extend(white_row)
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack("!I", len(data)) + ctype + data + struct.pack("!I", crc)
+
+    ihdr = struct.pack("!IIBBBBB", dim, dim, 8, 0, 0, 0, 0)
+    idat = zlib.compress(bytes(rows), level=9)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", idat)
+        + _chunk(b"IEND", b"")
+    )
+
