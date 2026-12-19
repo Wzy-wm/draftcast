@@ -469,30 +469,6 @@
       background: #fff;
     }
 
-    /* Follow-up question box */
-    .ask-card {
-      padding: 12px 14px;
-    }
-    .ask-row {
-      display: flex;
-      gap: 8px;
-    }
-    .ask-input {
-      flex: 1;
-      height: 36px;
-      border-radius: 9px;
-      border: 1px solid var(--line);
-      padding: 0 11px;
-      font-size: 13px;
-      color: var(--ink);
-      background: var(--surface-soft);
-      outline: none;
-    }
-    .ask-input:focus {
-      border-color: var(--primary);
-      background: #fff;
-    }
-
     /* ==================== Right Pane: Apple Pencil Studio ==================== */
     .right-pane {
       flex: 1;
@@ -634,9 +610,8 @@
     .bottombar {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       gap: 10px;
-      flex-wrap: wrap;
       user-select: none;
     }
 
@@ -653,21 +628,6 @@
       min-width: 72px;
       text-align: center;
     }
-
-    .note-input {
-      flex: 1;
-      min-width: 180px;
-      max-width: 420px;
-      height: 34px;
-      border-radius: 9px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      padding: 0 12px;
-      font-size: 13px;
-      color: var(--ink);
-      outline: none;
-    }
-    .note-input:focus { border-color: var(--primary); }
 
     /* ==================== Drawer (Mistake Notebook) & Lightbox ==================== */
     .drawer-backdrop {
@@ -833,14 +793,6 @@
           <img id="fbSubImg" alt="Submitted handwriting" />
         </details>
       </section>
-
-      <section class="card ask-card">
-        <div style="font-size:12px;font-weight:650;color:var(--muted);margin-bottom:6px" data-i18n="askTitle">原地追问（支持 iPad 语音听写）</div>
-        <div class="ask-row">
-          <input id="askInput" class="ask-input" type="text" placeholder="哪一步没懂？直接问 AI…" />
-          <button id="askBtn" class="btn btn-soft" data-i18n="askBtn">发送</button>
-        </div>
-      </section>
     </aside>
 
     <div id="divider" class="divider" title="Drag to resize"></div>
@@ -908,7 +860,6 @@
           <button id="nextPageBtn" class="btn">→</button>
           <button id="addPageBtn" class="btn btn-soft" data-i18n="addPage">+ 加一页</button>
         </div>
-        <input id="noteInput" class="note-input" type="text" placeholder="可选：给 AI 留一句话（例如：第 2 问不太确定）" />
       </div>
     </section>
   </main>
@@ -1041,8 +992,6 @@
       if (key) el.textContent = t(key);
     });
     document.getElementById("langBtn").textContent = lang === "zh" ? "EN" : "中文";
-    document.getElementById("askInput").placeholder = t("askPlaceholder");
-    document.getElementById("noteInput").placeholder = t("notePlaceholder");
     document.getElementById("togglePanelBtn").querySelector("span").textContent =
       document.getElementById("leftPane").classList.contains("hidden") ? t("showPanel") : t("hidePanel");
     updatePencilButton();
@@ -1901,7 +1850,6 @@
       const rendered = nonEmptyPages.map((pg) => renderPageToPngDataUrl(pg));
       const probs = (appState && appState.problems) || [];
       const curProb = probs.find((p) => p.id === activeProblemId);
-      const noteEl = document.getElementById("noteInput");
       const res = await fetch(apiUrl("/api/submit"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1909,11 +1857,10 @@
           problem_id: activeProblemId || "P1",
           problem_title: curProb ? curProb.title : "",
           pages: rendered,
-          note: noteEl.value.trim(),
+          note: "",
         }),
       });
       if (!res.ok) throw new Error("Submit failed");
-      noteEl.value = "";
       showToast(t("submittedToast"));
     } catch (err) {
       showToast(`Error: ${err.message}`);
@@ -1921,33 +1868,6 @@
       btn.disabled = false;
       btn.querySelector("span").textContent = t("submit");
     }
-  });
-
-  async function sendQuestion() {
-    const inp = document.getElementById("askInput");
-    const q = inp.value.trim();
-    if (!q) return;
-    const btn = document.getElementById("askBtn");
-    btn.disabled = true;
-    try {
-      const res = await fetch(apiUrl("/api/ask"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ problem_id: activeProblemId || "P1", question: q }),
-      });
-      if (!res.ok) throw new Error("Ask failed");
-      inp.value = "";
-      showToast(t("questionSentToast"));
-    } catch (err) {
-      showToast(`Error: ${err.message}`);
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  document.getElementById("askBtn").addEventListener("click", sendQuestion);
-  document.getElementById("askInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") sendQuestion();
   });
 
   // ==================== Drawer, Lightbox & Language ====================
