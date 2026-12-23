@@ -13,17 +13,18 @@
   <title>DraftCast — Live AI Handwriting Desk</title>
 
   <link rel="stylesheet" href="/vendor/katex.min.css">
-  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/app.css?v=4">
   <script defer src="/vendor/katex.min.js"></script>
-  <script defer src="/js/render.js"></script>
-  <script defer src="/js/ink.js"></script>
-  <script defer src="/js/drafts.js"></script>
-  <script defer src="/js/gestures.js"></script>
-  <script defer src="/js/toolbar.js"></script>
-  <script defer src="/js/app.js"></script>
+  <script defer src="/js/render.js?v=4"></script>
+  <script defer src="/js/ink.js?v=4"></script>
+  <script defer src="/js/drafts.js?v=4"></script>
+  <script defer src="/js/gestures.js?v=4"></script>
+  <script defer src="/js/toolbar.js?v=4"></script>
+  <script defer src="/js/quiz.js?v=4"></script>
+  <script defer src="/js/app.js?v=4"></script>
 </head>
 <body>
-<div class="app">
+<div id="app" class="app">
   <!-- Top Bar -->
   <header class="topbar">
     <div class="topbar-left">
@@ -56,8 +57,8 @@
   </header>
 
   <!-- Main Workspace -->
-  <main class="workspace">
-    <!-- Left Panel: Problem + AI Red-Pen Feedback + Follow-up -->
+  <main id="workspace" class="workspace">
+    <!-- Left Panel: Problem + AI Feedback + Follow-up -->
     <aside id="leftPane" class="left-pane">
       <section class="card" id="problemCard">
         <div class="problem-meta" id="problemMeta"></div>
@@ -73,7 +74,7 @@
 
       <section class="card feedback-card" id="feedbackCard" style="display:none">
         <div class="fb-header">
-          <strong id="fbTitle" data-i18n="aiFeedback">AI 红笔批改</strong>
+          <strong id="fbTitle" data-i18n="aiFeedback">AI 批改</strong>
           <div style="display:flex;align-items:center;gap:6px">
             <span id="fbMastery" class="tag"></span>
             <span id="fbScore" class="score-pill"></span>
@@ -111,15 +112,22 @@
           </button>
         </div>
 
-        <!-- Pen / Highlighter / Eraser -->
+        <!-- Pen / Highlighter / Eraser / Lecture Lasso Ask -->
         <div class="tool-group">
           <button class="tool-btn active" data-tool="pen" data-i18n="toolPen">✏️ 钢笔</button>
           <button class="tool-btn" data-tool="highlighter" data-i18n="toolHi">🖍️ 荧光</button>
           <button class="tool-btn" data-tool="eraser" data-i18n="toolErase">🧹 橡皮</button>
+          <button class="tool-btn lecture-only tool-lasso" data-tool="lasso" data-i18n="toolLasso">⭕ 圈画提问</button>
+        </div>
+
+        <!-- Lecture Mode: Annotate vs Scroll toggle -->
+        <div class="tool-group lecture-only" id="lectureModeGroup">
+          <button class="tool-btn active" data-lecture-mode="annotate" data-i18n="lectureModeAnnotate">✏️ 圈画</button>
+          <button class="tool-btn" data-lecture-mode="scroll" data-i18n="lectureModeScroll">✋ 滚动</button>
         </div>
 
         <!-- Paper Templates -->
-        <div class="tool-group">
+        <div class="tool-group" id="paperGroup">
           <button class="tool-btn active" data-paper="dot" title="Dot Grid" data-i18n="paperDot">点阵</button>
           <button class="tool-btn" data-paper="grid" title="Coordinate Grid" data-i18n="paperGrid">方格</button>
           <button class="tool-btn" data-paper="ruled" title="Ruled" data-i18n="paperRuled">横线</button>
@@ -127,7 +135,7 @@
         </div>
 
         <!-- Undo / Redo / Clear -->
-        <div class="tool-group">
+        <div class="tool-group" id="historyGroup">
           <button id="undoBtn" class="tool-btn" title="Undo" aria-label="Undo">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
           </button>
@@ -164,8 +172,93 @@
         <div id="canvasWatermark" class="canvas-watermark"></div>
       </div>
 
+      <!-- Fullscreen Lecture Reading & Direct Annotation Stage -->
+      <div id="lectureStage" class="lecture-stage" style="display:none">
+        <div id="lectureScroll" class="lecture-scroll">
+          <article id="lectureSheet" class="lecture-sheet">
+            <div id="lectureAnnotateWrap" class="lecture-annotate-wrap">
+              <div class="problem-meta" id="lectureMeta"></div>
+              <h1 class="lecture-title" id="lectureTitle">Loading…</h1>
+              <p class="problem-subtitle" id="lectureSubtitle" style="display:none"></p>
+              <div id="lectureDiagram" class="diagram-box lecture-diagram" style="display:none"></div>
+              <div id="lectureBody" class="md-content lecture-body"></div>
+              <canvas id="lectureInk"></canvas>
+              <div id="lassoAskPopover" class="lasso-popover" style="display:none">
+                <div class="lasso-popover-head">
+                  <span class="lasso-dot"></span>
+                  <span data-i18n="lassoAskPrompt">向 AI 提问圈选内容？</span>
+                </div>
+                <input id="lassoNoteInput" class="lasso-input" type="text" placeholder="可选：补一句疑问（不填可直接发）" />
+                <div class="lasso-popover-actions">
+                  <button id="lassoCancelBtn" class="btn" type="button" data-i18n="lassoCancel">取消</button>
+                  <button id="lassoConfirmBtn" class="btn btn-primary lasso-send-btn" type="button" data-i18n="lassoConfirm">发送提问 →</button>
+                </div>
+              </div>
+            </div>
+
+            <details id="lectureHintBox" class="hint-box" style="display:none">
+              <summary data-i18n="lectureHintSummary">📌 本卡速记卡片</summary>
+              <div id="lectureHintBody" class="md-content"></div>
+            </details>
+
+            <section class="card feedback-card lecture-feedback-card" id="lectureFeedbackCard" style="display:none">
+              <div class="fb-header">
+                <strong id="lecFbTitle" data-i18n="lectureFeedback">AI 答疑</strong>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span id="lecFbMastery" class="tag"></span>
+                  <span id="lecFbScore" class="score-pill"></span>
+                </div>
+              </div>
+              <div id="lecFbSummary" class="md-content"></div>
+              <div id="lecFbSteps" class="steps-list"></div>
+              <details id="lecFbSubPreview" class="sub-preview" style="display:none">
+                <summary style="cursor:pointer;font-size:12.5px;font-weight:650;color:#475569;margin-bottom:6px" data-i18n="compareInk">查看本次提交的手写原图</summary>
+                <div id="lecFbSubImages"></div>
+              </details>
+            </section>
+          </article>
+        </div>
+        <div id="lectureWatermark" class="canvas-watermark lecture-watermark"></div>
+      </div>
+
+      <!-- Interactive Concept Quiz Stage (Choice + True/False + Handwritten Blanks) -->
+      <div id="quizStage" class="quiz-stage" style="display:none">
+        <div id="quizScroll" class="quiz-scroll">
+          <article id="quizSheet" class="quiz-sheet">
+            <div id="quizCaptureWrap" class="quiz-capture-wrap">
+              <header class="quiz-head">
+                <div class="problem-meta" id="quizMeta"></div>
+                <h1 class="quiz-title" id="quizTitle">Loading…</h1>
+                <p class="problem-subtitle" id="quizSubtitle" style="display:none"></p>
+                <div id="quizIntro" class="md-content quiz-intro" style="display:none"></div>
+              </header>
+              <div id="quizList" class="quiz-list"></div>
+            </div>
+
+            <section class="card feedback-card quiz-feedback-card" id="quizFeedbackCard" style="display:none">
+              <div class="fb-header">
+                <strong id="quizFbTitle" data-i18n="aiFeedback">AI 批改</strong>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span id="quizFbMastery" class="tag"></span>
+                  <span id="quizFbScore" class="score-pill"></span>
+                </div>
+              </div>
+              <div id="quizFbSummary" class="md-content"></div>
+              <div id="quizFbSteps" class="steps-list"></div>
+              <details id="quizFbSubPreview" class="sub-preview" style="display:none">
+                <summary style="cursor:pointer;font-size:12.5px;font-weight:650;color:#475569;margin-bottom:6px" data-i18n="compareInk">查看本次提交的手写原图</summary>
+                <div id="quizFbSubImages"></div>
+              </details>
+            </section>
+          </article>
+        </div>
+      </div>
+
       <div class="bottombar">
         <button id="askBtn" class="btn btn-soft" data-i18n="askBtn">手写提问</button>
+        <button id="jumpFeedbackBtn" class="btn btn-soft lecture-only" style="display:none" data-i18n="jumpFeedback">💬 查看 AI 回复</button>
+        <span id="quizProgressPill" class="quiz-progress quiz-only">已完成 0 / 0</span>
+        <button id="jumpQuizFeedbackBtn" class="btn btn-soft quiz-only" style="display:none" data-i18n="jumpQuizFeedback">📋 查看批改结果</button>
         <span id="saveAlert" role="alert" hidden></span>
         <div class="page-controls">
           <button id="prevPageBtn" class="btn">←</button>

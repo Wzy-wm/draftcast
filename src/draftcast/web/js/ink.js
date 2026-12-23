@@ -5,6 +5,32 @@ const canvas = document.getElementById("pad");
 const ctx = canvas.getContext("2d");
 const stage = document.getElementById("canvasStage");
 
+const lectureStage = document.getElementById("lectureStage");
+const lectureScroll = document.getElementById("lectureScroll");
+const lectureWrap = document.getElementById("lectureAnnotateWrap");
+const lectureCanvas = document.getElementById("lectureInk");
+const lectureCtx = lectureCanvas.getContext("2d");
+
+let isLectureMode = false;
+let lectureInteractMode = "annotate"; // "annotate" | "scroll"
+
+function isLectureProblem(prob) {
+  if (!prob) return false;
+  if (String(prob.kind || "").toLowerCase() === "lecture") return true;
+  return (
+    Array.isArray(prob.tags) &&
+    prob.tags.some((tg) => /^(lecture|讲义|notes?)$/i.test(String(tg).trim()))
+  );
+}
+
+function getActiveCanvas() {
+  return isLectureMode ? lectureCanvas : canvas;
+}
+
+function getActiveCtx() {
+  return isLectureMode ? lectureCtx : ctx;
+}
+
 const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
 
 function loadSettings() {
@@ -60,6 +86,7 @@ const SIZE_LIMITS = {
   pen: { min: 0.8, max: 12.0, step: 0.2 },
   highlighter: { min: 8, max: 38, step: 1 },
   eraser: { min: 8, max: 52, step: 1 },
+  lasso: { min: 2.0, max: 6.0, step: 0.5 },
 };
 
 function loadPenPrefs() {
@@ -82,6 +109,7 @@ let toolSizes = {
   pen: Number(savedPrefs.penSize) || 3.2,
   highlighter: Number(savedPrefs.hiSize) || 18,
   eraser: Number(savedPrefs.eraserSize) || 22,
+  lasso: Number(savedPrefs.lassoSize) || 3.0,
 };
 let pressureSensitivity =
   typeof savedPrefs.pressure === "number"
@@ -90,6 +118,7 @@ let pressureSensitivity =
 let currentPaper = "dot"; // dot | grid | ruled | blank
 
 function activeColor() {
+  if (currentTool === "lasso") return "#e11d48";
   return currentTool === "highlighter"
     ? HI_COLORS[hiColorIdx]
     : PEN_COLORS[penColorIdx];
@@ -126,6 +155,20 @@ const cachedInk = document.createElement("canvas");
 let framePending = false;
 
 function newPage() {
+  if (
+    isLectureMode &&
+    lectureWrap &&
+    lectureWrap.clientWidth &&
+    lectureWrap.clientHeight
+  ) {
+    return {
+      width: lectureWrap.clientWidth,
+      height: lectureWrap.clientHeight,
+      paper: "lecture",
+      strokes: [],
+      redo: [],
+    };
+  }
   return {
     width: stage.clientWidth || 640,
     height: stage.clientHeight || 480,
@@ -137,7 +180,47 @@ function newPage() {
 
 function resizeCanvas() {
   const pg = pages[pageIndex];
-  if (!pg || !stage.clientWidth || !stage.clientHeight) return;
+  if (!pg) return;
+
+  if (isLectureMode) {
+    const w = lectureWrap.clientWidth;
+    const h = lectureWrap.clientHeight;
+    if (!w || !h) return;
+    if (
+      !pg.width ||
+      !pg.height ||
+      (!pg.strokes.length && !activeStroke && !pg.redo.length && !pg.cleared)
+    ) {
+      pg.width = w;
+      pg.height = h;
+      pg.paper = "lecture";
+    }
+    const dpr = Math.min(
+      window.devicePixelRatio || 1,
+      2.2,
+      Math.sqrt(12000000 / Math.max(1, w * h)),
+    );
+    for (const layer of [lectureCanvas, cachedInk]) {
+      layer.width = Math.max(1, Math.round(w * dpr));
+      layer.height = Math.max(1, Math.round(h * dpr));
+      layer
+        .getContext("2d")
+        .setTransform(
+          layer.width / pg.width,
+          0,
+          0,
+          layer.height / pg.height,
+          0,
+          0,
+        );
+    }
+    lectureCanvas.style.width = w + "px";
+    lectureCanvas.style.height = h + "px";
+    redraw();
+    return;
+  }
+
+  if (!stage.clientWidth || !stage.clientHeight) return;
   if (
     !pg.width ||
     (!pg.strokes.length && !activeStroke && !pg.redo.length && !pg.cleared)
@@ -172,7 +255,8 @@ function resizeCanvas() {
         0,
       );
   }
-  currentPaper = pg.paper || currentPaper;
+  currentPaper =
+    pg.paper && pg.paper !== "lecture" ? pg.paper : currentPaper;
   document
     .querySelectorAll("[data-paper]")
     .forEach((b) =>
@@ -357,18 +441,94 @@ function drawStroke(targetCtx, stroke) {
   targetCtx.restore();
 }
 
+// Temporary freehand question-lasso strokes in Lecture Mode (kept separate from saved notes)
+let lassoStrokes = [];
+
+function clearLassoStrokes() {
+  lassoStrokes = [];
+  if (typeof hideLassoAskPopover === "function") hideLassoAskPopover();
+  if (isLectureMode) paintActive();
+}
+
+function getLassoBounds() {
+  if (!lassoStrokes.length) return null;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const s of lassoStrokes) {
+    for (const pt of s.points) {
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] > maxY) maxY = pt[1];
+    }
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { minX, minY, maxX, maxY };
+}
+
+function drawLassoStroke(targetCtx, stroke) {
+  const pts = stroke.points;
+  if (!pts || pts.length === 0) return;
+  const baseW = Math.max(2, stroke.size || 3.0);
+
+  targetCtx.save();
+  targetCtx.globalCompositeOperation = "source-over";
+  targetCtx.lineCap = "round";
+  targetCtx.lineJoin = "round";
+
+  // 1. Soft rose translucent halo so circled area stands out vividly without obscuring text
+  targetCtx.strokeStyle = "rgba(225, 29, 72, 0.16)";
+  targetCtx.lineWidth = baseW * 3.4;
+  if (pts.length === 1) {
+    targetCtx.beginPath();
+    targetCtx.arc(pts[0][0], pts[0][1], baseW * 1.8, 0, Math.PI * 2);
+    targetCtx.fillStyle = "rgba(225, 29, 72, 0.2)";
+    targetCtx.fill();
+  } else {
+    traceContinuousSmoothPath(targetCtx, pts);
+    targetCtx.stroke();
+  }
+
+  // 2. Crisp dashed crimson contour
+  targetCtx.strokeStyle = "#e11d48";
+  targetCtx.lineWidth = baseW;
+  targetCtx.setLineDash([8, 5]);
+  if (pts.length === 1) {
+    targetCtx.setLineDash([]);
+    targetCtx.beginPath();
+    targetCtx.arc(pts[0][0], pts[0][1], baseW * 0.7, 0, Math.PI * 2);
+    targetCtx.fillStyle = "#e11d48";
+    targetCtx.fill();
+  } else {
+    traceContinuousSmoothPath(targetCtx, pts);
+    targetCtx.stroke();
+  }
+  targetCtx.restore();
+}
+
 function paintActive() {
   framePending = false;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(cachedInk, 0, 0);
-  ctx.restore();
-  if (activeStroke) drawStroke(ctx, activeStroke);
+  const targetCanvas = getActiveCanvas();
+  const targetCtx = getActiveCtx();
+  targetCtx.save();
+  targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+  targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+  targetCtx.drawImage(cachedInk, 0, 0);
+  targetCtx.restore();
+  if (isLectureMode && lassoStrokes.length) {
+    for (const ls of lassoStrokes) drawLassoStroke(targetCtx, ls);
+  }
+  if (activeStroke) {
+    if (activeStroke.tool === "lasso") drawLassoStroke(targetCtx, activeStroke);
+    else drawStroke(targetCtx, activeStroke);
+  }
 }
 
 function redraw() {
   const pg = pages[pageIndex];
+  if (!pg) return;
   const cache = cachedInk.getContext("2d");
   cache.clearRect(0, 0, pg.width, pg.height);
   for (const stroke of pg.strokes) drawStroke(cache, stroke);
@@ -383,9 +543,17 @@ function pointerAllowed(e) {
 }
 
 function getPoint(e) {
-  const rect = canvas.getBoundingClientRect();
-  const x = (e.clientX - rect.left) / viewScale;
-  const y = (e.clientY - rect.top) / viewScale;
+  let x, y;
+  if (isLectureMode) {
+    const rect = lectureCanvas.getBoundingClientRect();
+    const pg = pages[pageIndex];
+    x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * pg.width;
+    y = ((e.clientY - rect.top) / Math.max(1, rect.height)) * pg.height;
+  } else {
+    const rect = canvas.getBoundingClientRect();
+    x = (e.clientX - rect.left) / viewScale;
+    y = (e.clientY - rect.top) / viewScale;
+  }
   let p = typeof e.pressure === "number" && e.pressure > 0 ? e.pressure : 0.5;
   if (e.pointerType !== "pen") p = 0.52;
   return [x, y, Math.min(1, Math.max(0.15, p))];
@@ -416,4 +584,417 @@ function renderPageToPngDataUrl(pg) {
   ink.width = out.width = 0;
   if (!url.startsWith("data:image/png")) throw Error("Image export failed");
   return url;
+}
+
+// ==================== High-Fidelity Pure-Canvas Lecture + Ink Composite Exporter ====================
+function _isVisibleColor(color) {
+  if (!color || color === "transparent") return false;
+  const m = color.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?/i);
+  if (!m) return true;
+  if (m[4] !== undefined && parseFloat(m[4]) <= 0.001) return false;
+  return true;
+}
+
+function _fillRoundedRect(targetCtx, x, y, w, h, r) {
+  const rad = Math.min(r || 0, w / 2, h / 2);
+  if (rad <= 0.5) {
+    targetCtx.fillRect(x, y, w, h);
+    return;
+  }
+  targetCtx.beginPath();
+  if (typeof targetCtx.roundRect === "function") {
+    targetCtx.roundRect(x, y, w, h, rad);
+  } else {
+    targetCtx.moveTo(x + rad, y);
+    targetCtx.arcTo(x + w, y, x + w, y + h, rad);
+    targetCtx.arcTo(x + w, y + h, x, y + h, rad);
+    targetCtx.arcTo(x, y + h, x, y, rad);
+    targetCtx.arcTo(x, y, x + w, y, rad);
+    targetCtx.closePath();
+  }
+  targetCtx.fill();
+}
+
+async function _preloadInlineSvgs(rootEl) {
+  const map = new Map();
+  const svgs = Array.from(rootEl.querySelectorAll("svg"));
+  await Promise.all(
+    svgs.map(async (svg) => {
+      if (svg.closest(".katex-mathml")) return;
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      try {
+        const clone = svg.cloneNode(true);
+        const cs = getComputedStyle(svg);
+        clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        clone.setAttribute("width", String(rect.width));
+        clone.setAttribute("height", String(rect.height));
+        if (!clone.getAttribute("fill") && cs.color) {
+          clone.setAttribute("fill", cs.color);
+        }
+        const serialized = new XMLSerializer().serializeToString(clone);
+        const img = new Image();
+        img.src =
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(serialized);
+        await img.decode();
+        map.set(svg, img);
+      } catch {}
+    }),
+  );
+  return map;
+}
+
+function _extractTextLines(textNode, cs, wrapRect) {
+  const raw = textNode.nodeValue || "";
+  if (!/\S/.test(raw)) return [];
+  const isPre = cs.whiteSpace === "pre" || cs.whiteSpace === "pre-wrap";
+  const range = document.createRange();
+
+  if (isPre) {
+    const lines = [];
+    let offset = 0;
+    const parts = raw.split("\n");
+    for (const part of parts) {
+      const end = offset + part.length;
+      if (part.length > 0 && /\S/.test(part)) {
+        range.setStart(textNode, offset);
+        range.setEnd(textNode, end);
+        const r = range.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          lines.push({
+            text: part,
+            rx: r.left - wrapRect.left,
+            ry: r.top - wrapRect.top,
+            rw: r.width,
+            rh: r.height,
+          });
+        }
+      }
+      offset = end + 1;
+    }
+    return lines;
+  }
+
+  range.selectNodeContents(textNode);
+  const allRects = range.getClientRects();
+  if (!allRects.length) return [];
+  if (allRects.length === 1) {
+    const r = allRects[0];
+    if (r.width <= 0 || r.height <= 0) return [];
+    const txt = raw.replace(/\s+/g, " ");
+    if (!txt.trim()) return [];
+    return [
+      {
+        text: txt,
+        rx: r.left - wrapRect.left,
+        ry: r.top - wrapRect.top,
+        rw: r.width,
+        rh: r.height,
+      },
+    ];
+  }
+
+  const lines = [];
+  let pos = 0;
+  const len = raw.length;
+  while (pos < len) {
+    while (pos < len && /\s/.test(raw[pos]) && raw[pos] !== "\u00a0") pos++;
+    if (pos >= len) break;
+    range.setStart(textNode, pos);
+    range.setEnd(textNode, Math.min(len, pos + 1));
+    const firstRect = range.getClientRects()[0];
+    if (!firstRect) {
+      pos++;
+      continue;
+    }
+    const lineTop = firstRect.top;
+    const tol = Math.max(4, firstRect.height * 0.45);
+    let lo = pos + 1,
+      hi = len,
+      best = pos + 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      range.setStart(textNode, pos);
+      range.setEnd(textNode, mid);
+      const rects = range.getClientRects();
+      const sameLine =
+        rects.length <= 1 || Math.abs(rects[rects.length - 1].top - lineTop) < tol;
+      if (sameLine) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    range.setStart(textNode, pos);
+    range.setEnd(textNode, best);
+    const r = range.getBoundingClientRect();
+    const chunk = raw.slice(pos, best).replace(/\s+/g, " ").trimEnd();
+    if (chunk && r.width > 0 && r.height > 0) {
+      lines.push({
+        text: chunk,
+        rx: r.left - wrapRect.left,
+        ry: r.top - wrapRect.top,
+        rw: r.width,
+        rh: r.height,
+      });
+    }
+    pos = best;
+  }
+  return lines;
+}
+
+async function renderLectureToPngDataUrls(wrapEl, pg, opts = {}) {
+  const wrapRect = wrapEl.getBoundingClientRect();
+  const w = Math.max(1, Math.round(wrapRect.width));
+  const h = Math.max(1, Math.round(wrapRect.height));
+
+  // Ensure diagram images & inline KaTeX SVGs are decoded before drawing
+  const imgs = Array.from(wrapEl.querySelectorAll("img"));
+  await Promise.all(
+    imgs.map((img) =>
+      img.complete ? Promise.resolve() : img.decode().catch(() => {}),
+    ),
+  );
+  const inlineSvgMap = await _preloadInlineSvgs(wrapEl);
+
+  // Build vertical slices (≤ 1400 logical px each, max 24 pages)
+  const SLICE_H = 1400;
+  const allSlices = [];
+  for (let y0 = 0; y0 < h && allSlices.length < 24; y0 += SLICE_H) {
+    allSlices.push({ y0, y1: Math.min(h, y0 + SLICE_H) });
+  }
+  if (!allSlices.length) allSlices.push({ y0: 0, y1: h });
+
+  const extraStrokes = Array.isArray(opts.extraStrokes) ? opts.extraStrokes : [];
+  let activeSlices = allSlices;
+  if (opts.firstPageOnly) {
+    activeSlices = [allSlices[0]];
+  } else if (opts.strokesOnly && allSlices.length > 2) {
+    const focusStrokes = extraStrokes.length
+      ? extraStrokes
+      : (pg && pg.strokes) || [];
+    if (focusStrokes.length > 0) {
+      const scaleY = h / Math.max(1, (pg && pg.height) || h);
+      let minY = Infinity,
+        maxY = -Infinity;
+      for (const s of focusStrokes) {
+        for (const pt of s.points) {
+          const py = pt[1] * scaleY;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+      const filtered = allSlices.filter(
+        (sl) => sl.y1 >= minY - 160 && sl.y0 <= maxY + 160,
+      );
+      if (filtered.length) activeSlices = filtered;
+    }
+  }
+
+  // Collect visible DOM boxes, list markers, and text runs once
+  const boxes = [];
+  const markers = [];
+  const olCounters = new Map();
+  for (const el of wrapEl.querySelectorAll("*")) {
+    if (
+      el.id === "lectureInk" ||
+      el.id === "lassoAskPopover" ||
+      el.closest("#lassoAskPopover") ||
+      el.closest(".quiz-blank-actions") ||
+      el.closest(".katex-mathml") ||
+      (el.tagName !== "svg" && el.closest("svg"))
+    ) {
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    if (
+      cs.display === "none" ||
+      cs.visibility === "hidden" ||
+      parseFloat(cs.opacity) <= 0.01
+    ) {
+      continue;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const rx = r.left - wrapRect.left;
+    const ry = r.top - wrapRect.top;
+    boxes.push({ el, cs, rx, ry, rw: r.width, rh: r.height });
+
+    if (el.tagName === "LI") {
+      const parent = el.parentElement;
+      const isOl = parent && parent.tagName === "OL";
+      let label = "•";
+      if (isOl) {
+        const base = parseInt(parent.getAttribute("start") || "1", 10) || 1;
+        const idx = olCounters.has(parent) ? olCounters.get(parent) + 1 : base;
+        olCounters.set(parent, idx);
+        label = `${idx}.`;
+      }
+      const fs = parseFloat(cs.fontSize) || 15;
+      const lh = parseFloat(cs.lineHeight) || fs * 1.5;
+      markers.push({
+        text: label,
+        x: rx - (isOl ? 18 : 13),
+        y: ry + Math.min(lh * 0.52, fs * 0.85),
+        font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+        color: cs.color || "#0f172a",
+      });
+    }
+  }
+
+  const textRuns = [];
+  const walker = document.createTreeWalker(wrapEl, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const parent = node.parentElement;
+    if (
+      !parent ||
+      parent.closest(".katex-mathml, #lassoAskPopover, .quiz-blank-actions, script, style, svg") ||
+      parent.id === "lectureInk"
+    ) {
+      continue;
+    }
+    const cs = getComputedStyle(parent);
+    if (
+      cs.display === "none" ||
+      cs.visibility === "hidden" ||
+      parseFloat(cs.opacity) <= 0.01
+    ) {
+      continue;
+    }
+    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const color = cs.color || "#0f172a";
+    const lines = _extractTextLines(node, cs, wrapRect);
+    for (const ln of lines) {
+      textRuns.push({ ...ln, font, color });
+    }
+  }
+
+  const maxSliceH = Math.max(...activeSlices.map((sl) => sl.y1 - sl.y0));
+  const totalSliceH = activeSlices.reduce((sum, sl) => sum + (sl.y1 - sl.y0), 0);
+  const scale = Math.min(
+    1.6,
+    Math.sqrt(10000000 / Math.max(1, w * maxSliceH)),
+    Math.sqrt(36000000 / Math.max(1, w * totalSliceH)),
+  );
+
+  const urls = [];
+  for (const sl of activeSlices) {
+    const sliceH = Math.max(1, sl.y1 - sl.y0);
+    const out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(w * scale));
+    out.height = Math.max(1, Math.round(sliceH * scale));
+    const octx = out.getContext("2d");
+
+    octx.fillStyle = "#ffffff";
+    octx.fillRect(0, 0, out.width, out.height);
+
+    octx.save();
+    octx.scale(scale, scale);
+    octx.translate(0, -sl.y0);
+
+    // 1. Paint backgrounds, borders, diagram <img>, and KaTeX inline <svg>
+    for (const b of boxes) {
+      if (b.ry + b.rh < sl.y0 - 4 || b.ry > sl.y1 + 4) continue;
+      const { el, cs, rx, ry, rw, rh } = b;
+
+      if (_isVisibleColor(cs.backgroundColor)) {
+        octx.fillStyle = cs.backgroundColor;
+        _fillRoundedRect(
+          octx,
+          rx,
+          ry,
+          rw,
+          rh,
+          parseFloat(cs.borderTopLeftRadius) || 0,
+        );
+      }
+
+      const bt = parseFloat(cs.borderTopWidth) || 0;
+      const br = parseFloat(cs.borderRightWidth) || 0;
+      const bb = parseFloat(cs.borderBottomWidth) || 0;
+      const bl = parseFloat(cs.borderLeftWidth) || 0;
+      if (bt > 0 && _isVisibleColor(cs.borderTopColor)) {
+        octx.fillStyle = cs.borderTopColor;
+        octx.fillRect(rx, ry, rw, Math.max(0.8, bt));
+      }
+      if (bb > 0 && _isVisibleColor(cs.borderBottomColor)) {
+        octx.fillStyle = cs.borderBottomColor;
+        octx.fillRect(rx, ry + rh - Math.max(0.8, bb), rw, Math.max(0.8, bb));
+      }
+      if (bl > 0 && _isVisibleColor(cs.borderLeftColor)) {
+        octx.fillStyle = cs.borderLeftColor;
+        octx.fillRect(rx, ry, Math.max(0.8, bl), rh);
+      }
+      if (br > 0 && _isVisibleColor(cs.borderRightColor)) {
+        octx.fillStyle = cs.borderRightColor;
+        octx.fillRect(rx + rw - Math.max(0.8, br), ry, Math.max(0.8, br), rh);
+      }
+
+      if (el.tagName === "IMG" && el.complete && el.naturalWidth > 0) {
+        try {
+          octx.drawImage(el, rx, ry, rw, rh);
+        } catch {}
+      } else if (el.tagName === "CANVAS" && el.width > 0 && el.height > 0) {
+        try {
+          octx.drawImage(el, rx, ry, rw, rh);
+        } catch {}
+      } else if (el.tagName === "svg" && inlineSvgMap.has(el)) {
+        try {
+          octx.drawImage(inlineSvgMap.get(el), rx, ry, rw, rh);
+        } catch {}
+      }
+    }
+
+    // 2. Paint list markers & visible text lines
+    octx.textBaseline = "middle";
+    for (const mk of markers) {
+      if (mk.y < sl.y0 - 20 || mk.y > sl.y1 + 20) continue;
+      octx.font = mk.font;
+      octx.fillStyle = mk.color;
+      octx.fillText(mk.text, mk.x, mk.y);
+    }
+    for (const tr of textRuns) {
+      if (tr.ry + tr.rh < sl.y0 - 4 || tr.ry > sl.y1 + 4) continue;
+      octx.font = tr.font;
+      octx.fillStyle = tr.color;
+      octx.fillText(tr.text, tr.rx, tr.ry + tr.rh * 0.52);
+    }
+    octx.restore();
+
+    // 3. Composite user's Apple Pencil annotations + question lasso with multiply blend
+    if ((pg && pg.strokes.length > 0) || extraStrokes.length > 0) {
+      const ink = document.createElement("canvas");
+      ink.width = out.width;
+      ink.height = out.height;
+      const ictx = ink.getContext("2d");
+      ictx.scale(scale, scale);
+      ictx.translate(0, -sl.y0);
+      ictx.scale(
+        w / Math.max(1, (pg && pg.width) || w),
+        h / Math.max(1, (pg && pg.height) || h),
+      );
+      if (pg && pg.strokes.length > 0) {
+        for (const s of pg.strokes) {
+          drawStroke(ictx, s);
+        }
+      }
+      for (const ls of extraStrokes) {
+        drawLassoStroke(ictx, ls);
+      }
+      octx.save();
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.globalCompositeOperation = "multiply";
+      octx.drawImage(ink, 0, 0);
+      octx.restore();
+      ink.width = 0;
+    }
+
+    const url = out.toDataURL("image/png");
+    out.width = 0;
+    if (!url.startsWith("data:image/png")) throw Error("Lecture export failed");
+    urls.push(url);
+  }
+  return urls;
 }

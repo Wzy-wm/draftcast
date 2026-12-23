@@ -222,7 +222,13 @@ class DraftCastServer:
                 except CookieError:
                     return False
                 cookie = cookies.get(f"dc_{srv_ref.actual_port}")
-                return bool(cookie and cookie.value in srv_ref.devices)
+                return bool(
+                    cookie
+                    and (
+                        cookie.value in srv_ref.devices
+                        or srv_ref.store.has_device(cookie.value, srv_ref.token)
+                    )
+                )
 
             def _local(self):
                 return ipaddress.ip_address(self.client_address[0]).is_loopback
@@ -240,6 +246,7 @@ class DraftCastServer:
                         return False
                     device = secrets.token_urlsafe(24)
                     srv_ref.devices.add(device)
+                    srv_ref.store.add_device(device, srv_ref.token)
                 dest = "/?desktop=1" if query.get("desktop") == ["1"] else "/"
                 self._send_bytes(
                     b"",

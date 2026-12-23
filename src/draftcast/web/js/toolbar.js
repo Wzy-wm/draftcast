@@ -70,6 +70,14 @@ function renderStrokePreviewCurve() {
     tctx.lineCap = "round";
     traceContinuousSmoothPath(tctx, pts);
     tctx.stroke();
+  } else if (currentTool === "lasso") {
+    drawLassoStroke(tctx, {
+      tool: "lasso",
+      color: "#e11d48",
+      size: activeSize() * 1.15,
+      pressure: 0,
+      points: pts,
+    });
   } else {
     drawStroke(tctx, {
       tool: "pen",
@@ -91,7 +99,7 @@ function syncToolbarUI() {
     btn.style.background = palette[slot];
     btn.classList.toggle(
       "active",
-      slot === activeIdx && currentTool !== "eraser",
+      slot === activeIdx && currentTool !== "eraser" && currentTool !== "lasso",
     );
   });
 
@@ -104,7 +112,9 @@ function syncToolbarUI() {
   sizeSlider.value = String(sz);
 
   const fmtSize =
-    currentTool === "pen" ? sz.toFixed(1) : String(Math.round(sz));
+    currentTool === "pen" || currentTool === "lasso"
+      ? sz.toFixed(1)
+      : String(Math.round(sz));
   document.getElementById("strokeSizeLabel").textContent = fmtSize;
   sizeSliderVal.textContent = `${fmtSize} px`;
 
@@ -153,7 +163,7 @@ document.querySelectorAll("#swatchGroup .swatch").forEach((btn) => {
       hiColorIdx = slot;
     } else {
       penColorIdx = slot;
-      if (currentTool === "eraser") setTool("pen");
+      if (currentTool === "eraser" || currentTool === "lasso") setTool("pen");
     }
     syncToolbarUI();
     savePenPrefs();
@@ -165,10 +175,14 @@ function setTool(tool) {
     lastDrawTool = tool;
   }
   currentTool = tool;
+  if (tool === "lasso" && isLectureMode && lectureInteractMode === "scroll") {
+    setLectureInteractMode("annotate");
+  }
   document.querySelectorAll("[data-tool]").forEach((b) => {
     b.classList.toggle("active", b.dataset.tool === tool);
   });
   syncToolbarUI();
+  updateCanvasHints();
 }
 
 document.querySelectorAll("[data-tool]").forEach((btn) => {
@@ -187,10 +201,46 @@ document.querySelectorAll("[data-paper]").forEach((btn) => {
   });
 });
 
+function syncLectureScrollClasses() {
+  if (!lectureScroll) return;
+  lectureScroll.classList.toggle("pencil-only", !!pencilOnly);
+  lectureScroll.classList.toggle("scroll-only", lectureInteractMode === "scroll");
+}
+
+function setLectureInteractMode(mode) {
+  lectureInteractMode = mode === "scroll" ? "scroll" : "annotate";
+  document.querySelectorAll("[data-lecture-mode]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.lectureMode === lectureInteractMode);
+  });
+  syncLectureScrollClasses();
+  updateCanvasHints();
+}
+
+document.querySelectorAll("[data-lecture-mode]").forEach((btn) => {
+  btn.addEventListener("click", () =>
+    setLectureInteractMode(btn.dataset.lectureMode),
+  );
+});
+
 function updateCanvasHints() {
   const wm = document.getElementById("canvasWatermark");
   wm.style.display = settings.showWatermark ? "block" : "none";
   wm.textContent = pencilOnly ? t("watermarkPencil") : t("watermarkDesktop");
+
+  const lwm = document.getElementById("lectureWatermark");
+  if (lwm) {
+    lwm.style.display = settings.showWatermark ? "block" : "none";
+    lwm.textContent =
+      currentTool === "lasso"
+        ? t("watermarkLectureLasso")
+        : lectureInteractMode === "scroll"
+          ? t("watermarkLectureScroll")
+          : pencilOnly
+            ? t("watermarkLecturePencil")
+            : t("watermarkLectureAnnotate");
+  }
+  syncLectureScrollClasses();
+  if (typeof syncQuizPencilClasses === "function") syncQuizPencilClasses();
 }
 
 document
@@ -201,6 +251,9 @@ document
   .addEventListener("click", () => performRedo(false));
 
 document.getElementById("clearBtn").addEventListener("click", () => {
+  if (isLectureMode && lassoStrokes.length > 0) {
+    clearLassoStrokes();
+  }
   const pg = pages[pageIndex];
   if (pg.strokes.length === 0) return;
   pg.cleared = pg.strokes;

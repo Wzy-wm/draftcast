@@ -73,8 +73,9 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
     {
         "name": "push_problem",
         "description": (
-            "Cast a new or updated problem directly onto the student's iPad screen in real time. "
-            "Supports Markdown, LaTeX ($...$ / $$...$$), optional collapsible hints, and inline SVG diagrams."
+            "Cast a new or updated problem, fullscreen lecture card, or interactive concept quiz directly onto the student's iPad screen in real time. "
+            "Supports Markdown (headings, tables, lists, code), LaTeX ($...$ / $$...$$), optional collapsible hints, and inline SVG diagrams. "
+            "Set kind='lecture' for fullscreen reading + direct Apple Pencil annotation, kind='quiz' with questions[] for interactive choice/judge/handwritten-blank quizzes, or kind='problem' (default) for split-screen solving."
         ),
         "inputSchema": {
             "type": "object",
@@ -82,12 +83,22 @@ TOOLS_SCHEMA: List[Dict[str, Any]] = [
             "properties": {
                 "id": {
                     "type": "string",
-                    "description": "Unique problem identifier (e.g. 'P1', 'L2-1').",
+                    "description": "Unique card identifier (e.g. 'P1', 'L1-1', 'Q1-1', 'K3-1').",
                 },
-                "title": {"type": "string", "description": "Short problem title."},
+                "kind": {
+                    "type": "string",
+                    "enum": ["problem", "lecture", "quiz"],
+                    "description": "Card layout mode: 'problem' (default, split-screen), 'lecture' (fullscreen direct annotation), or 'quiz' (interactive choice/judge/handwritten-blank check).",
+                },
+                "title": {"type": "string", "description": "Short problem, lecture, or quiz title."},
                 "body": {
                     "type": "string",
-                    "description": "Problem statement in Markdown + LaTeX ($...$, $$...$$).",
+                    "description": "Card intro or statement in Markdown + LaTeX ($...$, $$...$$).",
+                },
+                "questions": {
+                    "type": "array",
+                    "description": "Structured items for kind='quiz': each item has id, type ('choice'|'judge'|'blank'), prompt, optional options[]/multi for choice, blanks[]/canvas_height for handwritten blank.",
+                    "items": {"type": "object"},
                 },
                 "level": {
                     "type": "string",

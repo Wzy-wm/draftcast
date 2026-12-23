@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -88,15 +89,72 @@ def load_pack_problems(pack_ref: str) -> List[Dict[str, Any]]:
     return problems
 
 
+def _normalize_questions(raw: Any) -> List[Dict[str, Any]]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("questions must be a list")
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for idx, q in enumerate(raw, 1):
+        if not isinstance(q, dict):
+            raise ValueError("Each question must be an object")
+        qid = str(q.get("id") or f"q{idx}").strip()
+        if not qid or qid in seen:
+            raise ValueError("Invalid or duplicate question id")
+        seen.add(qid)
+        qtype = str(q.get("type") or "").strip().lower()
+        if qtype not in ("choice", "judge", "blank"):
+            raise ValueError("question type must be 'choice', 'judge', or 'blank'")
+        item: Dict[str, Any] = {
+            "id": qid,
+            "type": qtype,
+            "prompt": str(q.get("prompt") or ""),
+            "points": q.get("points"),
+        }
+        if qtype == "choice":
+            opts = q.get("options") or []
+            if not isinstance(opts, list) or len(opts) < 2:
+                raise ValueError("choice question needs at least 2 options")
+            norm_opts = []
+            for oidx, opt in enumerate(opts):
+                if isinstance(opt, dict):
+                    key = str(opt.get("key") or chr(65 + oidx)).strip()
+                    text = str(opt.get("text") or "")
+                else:
+                    key = chr(65 + oidx)
+                    text = str(opt)
+                norm_opts.append({"key": key, "text": text})
+            item["options"] = norm_opts
+            item["multi"] = bool(q.get("multi", False))
+        elif qtype == "blank":
+            blanks = q.get("blanks") or []
+            if not isinstance(blanks, list):
+                raise ValueError("blanks must be a list of labels")
+            item["blanks"] = [str(b) for b in blanks]
+            try:
+                ch = int(q.get("canvas_height") or 136)
+            except (TypeError, ValueError):
+                ch = 136
+            item["canvas_height"] = max(84, min(420, ch))
+        out.append(item)
+    return out
+
+
 def _normalize_problem(item: Dict[str, Any], index: int = 1) -> Dict[str, Any]:
     if not isinstance(item, dict) or not isinstance(item.get("tags", []), list):
         raise ValueError("Expected a problem object and a list of tags")
     pid = str(item.get("id", f"P{index}")).strip()
     if not pid or pid == FREE or len(pid) > 128:
         raise ValueError("Invalid problem id")
+    kind = str(item.get("kind") or "problem").strip().lower()
+    if kind not in ("problem", "lecture", "quiz"):
+        raise ValueError("kind must be 'problem', 'lecture', or 'quiz'")
+    questions = _normalize_questions(item.get("questions"))
     return {
         "id": pid,
         "revision": uuid.uuid4().hex,
+        "kind": kind,
         "title": str(item.get("title") or f"Problem {pid}"),
         "level": str(item.get("level") or ""),
         "subtitle": str(item.get("subtitle") or ""),
@@ -105,6 +163,7 @@ def _normalize_problem(item: Dict[str, Any], index: int = 1) -> Dict[str, Any]:
         "tags": [str(t) for t in (item.get("tags") or [])],
         "points": item.get("points"),
         "diagram_svg": str(item.get("diagram_svg") or ""),
+        "questions": questions,
     }
 
 
@@ -131,6 +190,9 @@ class SessionStore:
                 "CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, session TEXT, id TEXT, kind TEXT, pid TEXT, data TEXT, UNIQUE(session,id))"
             )
             db.execute("CREATE INDEX IF NOT EXISTS event_order ON events(session,seq)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS devices (token TEXT PRIMARY KEY, auth_key TEXT, created_at REAL)"
+            )
             initial = not db.execute("SELECT 1 FROM active").fetchone()
             if initial:
                 self._import(db, seed_default_pack and not pack)
@@ -292,6 +354,23 @@ class SessionStore:
         with self._db() as db:
             return db.execute("SELECT version FROM active").fetchone()[0]
 
+    def add_device(self, device_token: str, server_token: str) -> None:
+        auth_key = hashlib.sha256(server_token.encode("utf-8")).hexdigest()
+        with self._db(True) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO devices(token, auth_key, created_at) VALUES(?, ?, ?)",
+                (device_token, auth_key, time.time()),
+            )
+
+    def has_device(self, device_token: str, server_token: str) -> bool:
+        auth_key = hashlib.sha256(server_token.encode("utf-8")).hexdigest()
+        with self._db() as db:
+            row = db.execute(
+                "SELECT 1 FROM devices WHERE token=? AND auth_key=?",
+                (device_token, auth_key),
+            ).fetchone()
+            return bool(row)
+
     def get_problem(self, problem_id):
         return next((p for p in self.list_problems() if p["id"] == problem_id), None)
 
@@ -302,7 +381,17 @@ class SessionStore:
             pid = norm["id"]
             for idx, old in enumerate(probs):
                 if old["id"] == pid:
-                    if all(old.get(k) == v for k, v in norm.items() if k != "revision"):
+                    if all(
+                        old.get(
+                            k,
+                            "problem"
+                            if k == "kind"
+                            else ([] if k == "questions" else None),
+                        )
+                        == v
+                        for k, v in norm.items()
+                        if k != "revision"
+                    ):
                         norm = old
                     else:
                         state["mastery"].pop(pid, None)

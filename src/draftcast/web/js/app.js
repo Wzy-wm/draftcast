@@ -2,6 +2,145 @@
 let appState = null;
 let sseConnected = false;
 let lastAppliedVersion = -1;
+let lastRenderedLectureId = "";
+let lastRenderedQuizId = "";
+const lastSeenLectureFeedbackId = new Map();
+const lastSeenQuizFeedbackId = new Map();
+
+function syncModeActionLabels() {
+  const submitEl = document.getElementById("submitBtn");
+  const submitSpan = submitEl.querySelector("span");
+  const lecturePendingDrill =
+    isLectureMode &&
+    appState &&
+    appState.pending_problem_id === activeProblemId &&
+    appState.status === "submitted";
+  if (!sending) {
+    submitSpan.textContent = isQuizMode
+      ? t("quizSubmitBtn")
+      : isLectureMode
+        ? lecturePendingDrill
+          ? t("waitingDrill")
+          : t("lectureDoneBtn")
+        : t("submit");
+    submitEl.disabled = loadingDraft || !!lecturePendingDrill;
+  }
+  document.getElementById("askBtn").textContent = isLectureMode
+    ? t("lectureAskBtn")
+    : t("askBtn");
+  document.getElementById("clearBtn").textContent = isLectureMode
+    ? t("clearInk")
+    : t("clearPage");
+}
+
+function updateWorkspaceMode(prob) {
+  const nextQuiz = typeof isQuizProblem === "function" && isQuizProblem(prob);
+  const nextLecture = !nextQuiz && isLectureProblem(prob);
+  const modeChanged = nextLecture !== isLectureMode || nextQuiz !== isQuizMode;
+  isQuizMode = nextQuiz;
+  isLectureMode = nextLecture;
+  if (!isLectureMode && currentTool === "lasso") {
+    setTool(lastDrawTool || "pen");
+  }
+  if (isQuizMode && currentTool === "highlighter") {
+    setTool("pen");
+  }
+  if (modeChanged && typeof clearLassoStrokes === "function") {
+    clearLassoStrokes();
+  }
+  document.getElementById("app").classList.toggle("lecture-mode", isLectureMode);
+  document.getElementById("app").classList.toggle("quiz-mode", isQuizMode);
+  document
+    .getElementById("workspace")
+    .classList.toggle("lecture-mode", isLectureMode);
+  document
+    .getElementById("workspace")
+    .classList.toggle("quiz-mode", isQuizMode);
+  syncModeActionLabels();
+  syncLectureScrollClasses();
+  if (typeof syncQuizPencilClasses === "function") syncQuizPencilClasses();
+  updateCanvasHints();
+}
+
+// ==================== Floating Lasso Ask Confirmation Popover ====================
+const lassoAskPopover = document.getElementById("lassoAskPopover");
+const lassoNoteInput = document.getElementById("lassoNoteInput");
+const lassoCancelBtn = document.getElementById("lassoCancelBtn");
+const lassoConfirmBtn = document.getElementById("lassoConfirmBtn");
+
+function hideLassoAskPopover() {
+  if (lassoAskPopover) lassoAskPopover.style.display = "none";
+}
+
+function showLassoAskPopover() {
+  if (!lassoAskPopover || !isLectureMode) return;
+  const bounds = getLassoBounds();
+  if (!bounds) {
+    hideLassoAskPopover();
+    return;
+  }
+  const pg = pages[pageIndex];
+  const wrapW = lectureWrap.clientWidth || 1;
+  const wrapH = lectureWrap.clientHeight || 1;
+  const sx = wrapW / Math.max(1, (pg && pg.width) || wrapW);
+  const sy = wrapH / Math.max(1, (pg && pg.height) || wrapH);
+
+  const minX = bounds.minX * sx;
+  const maxX = bounds.maxX * sx;
+  const minY = bounds.minY * sy;
+  const maxY = bounds.maxY * sy;
+
+  lassoAskPopover.style.display = "flex";
+  const popW = lassoAskPopover.offsetWidth || 268;
+  const popH = lassoAskPopover.offsetHeight || 118;
+
+  // Place cleanly below the circled region (flip above if near bottom edge)
+  const left = Math.max(
+    12,
+    Math.min(wrapW - popW - 12, (minX + maxX) / 2 - popW / 2),
+  );
+  let top;
+  if (maxY + 12 + popH <= wrapH - 12) {
+    top = maxY + 12;
+  } else {
+    top = Math.max(12, minY - popH - 12);
+  }
+  lassoAskPopover.style.left = `${Math.round(left)}px`;
+  lassoAskPopover.style.top = `${Math.round(top)}px`;
+}
+
+if (lassoAskPopover) {
+  ["pointerdown", "touchstart", "click"].forEach((evName) => {
+    lassoAskPopover.addEventListener(evName, (e) => e.stopPropagation());
+  });
+}
+if (lassoCancelBtn) {
+  lassoCancelBtn.addEventListener("click", () => {
+    if (lassoNoteInput) lassoNoteInput.value = "";
+    clearLassoStrokes();
+  });
+}
+if (lassoConfirmBtn) {
+  lassoConfirmBtn.addEventListener("click", async () => {
+    const extra = lassoNoteInput ? lassoNoteInput.value.trim() : "";
+    hideLassoAskPopover();
+    const ok = await sendInk("question", extra);
+    if (ok) {
+      if (lassoNoteInput) lassoNoteInput.value = "";
+      clearLassoStrokes();
+    } else if (lassoStrokes.length) {
+      showLassoAskPopover();
+    }
+  });
+}
+if (lassoNoteInput) {
+  lassoNoteInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      lassoConfirmBtn.click();
+    }
+  });
+}
 
 function renderStatus() {
   const pill = document.getElementById("statusPill");
@@ -13,13 +152,20 @@ function renderStatus() {
     (appState.status === "submitted" || appState.status === "questioning")
   ) {
     pill.classList.add("waiting");
-    txt.textContent = t("waiting");
+    if (appState.status === "questioning") {
+      txt.textContent = t("waitingAsk");
+    } else if (isLectureMode) {
+      txt.textContent = t("waitingDrill");
+    } else {
+      txt.textContent = t("waiting");
+    }
   } else if (sseConnected) {
     pill.classList.add("live");
     txt.textContent = t("live");
   } else {
     txt.textContent = t("offline");
   }
+  syncModeActionLabels();
 }
 
 function renderProblemsSelect(state) {
@@ -38,7 +184,11 @@ function renderProblemsSelect(state) {
           ? "❌ "
           : m === "needs_review"
             ? "⚠️ "
-            : "";
+            : typeof isQuizProblem === "function" && isQuizProblem(p)
+              ? "📝 "
+              : isLectureProblem(p)
+                ? "📖 "
+                : "";
     opt.textContent = `${prefix}[${p.id}] ${p.title}`;
     sel.appendChild(opt);
   }
@@ -51,6 +201,8 @@ function renderProblemsSelect(state) {
 function renderActiveProblem(state) {
   const probs = state.problems || [];
   const prob = probs.find((p) => p.id === activeProblemId);
+  updateWorkspaceMode(prob);
+
   if (!prob) {
     document.getElementById("problemMeta").innerHTML = "";
     document.getElementById("problemTitle").textContent =
@@ -63,120 +215,212 @@ function renderActiveProblem(state) {
     return;
   }
 
-  const meta = document.getElementById("problemMeta");
-  meta.innerHTML = "";
+  if (isQuizMode) {
+    const meta = document.getElementById("quizMeta");
+    meta.innerHTML = "";
+    const qb = document.createElement("span");
+    qb.className = "tag quiz-badge";
+    qb.textContent = t("quizBadge");
+    meta.appendChild(qb);
+    if (prob.level) {
+      const s = document.createElement("span");
+      s.className = "tag";
+      s.textContent = prob.level;
+      meta.appendChild(s);
+    }
+    if (prob.points) {
+      const s = document.createElement("span");
+      s.className = "tag neutral";
+      s.textContent = `${prob.points} pts`;
+      meta.appendChild(s);
+    }
+    const m = (state.mastery || {})[prob.id];
+    if (m) {
+      const s = document.createElement("span");
+      s.className = `tag ${m}`;
+      s.textContent = t(m);
+      meta.appendChild(s);
+    }
+    for (const tg of prob.tags || []) {
+      if (/^(quiz|测验)$/i.test(String(tg).trim())) continue;
+      const s = document.createElement("span");
+      s.className = "tag neutral";
+      s.textContent = `#${tg}`;
+      meta.appendChild(s);
+    }
+    document.getElementById("quizTitle").textContent = prob.title;
+    const subEl = document.getElementById("quizSubtitle");
+    if (prob.subtitle) {
+      subEl.style.display = "block";
+      subEl.textContent = prob.subtitle;
+    } else {
+      subEl.style.display = "none";
+    }
+    const introEl = document.getElementById("quizIntro");
+    if (prob.body) {
+      introEl.style.display = "block";
+      introEl.innerHTML = renderMathText(prob.body);
+    } else {
+      introEl.style.display = "none";
+    }
+    if (lastRenderedQuizId !== prob.id) {
+      lastRenderedQuizId = prob.id;
+      if (quizScroll) quizScroll.scrollTop = 0;
+    }
+    if (!loadingDraft && typeof renderQuizQuestions === "function") {
+      renderQuizQuestions(prob);
+    }
+    return;
+  }
+
+  const els = isLectureMode
+    ? {
+        meta: document.getElementById("lectureMeta"),
+        title: document.getElementById("lectureTitle"),
+        subtitle: document.getElementById("lectureSubtitle"),
+        diagram: document.getElementById("lectureDiagram"),
+        body: document.getElementById("lectureBody"),
+        hintBox: document.getElementById("lectureHintBox"),
+        hintBody: document.getElementById("lectureHintBody"),
+      }
+    : {
+        meta: document.getElementById("problemMeta"),
+        title: document.getElementById("problemTitle"),
+        subtitle: document.getElementById("problemSubtitle"),
+        diagram: document.getElementById("problemDiagram"),
+        body: document.getElementById("problemBody"),
+        hintBox: document.getElementById("hintBox"),
+        hintBody: document.getElementById("hintBody"),
+      };
+
+  els.meta.innerHTML = "";
+  if (isLectureMode) {
+    const b = document.createElement("span");
+    b.className = "tag lecture-badge";
+    b.textContent = t("lectureBadge");
+    els.meta.appendChild(b);
+  }
   if (prob.level) {
     const s = document.createElement("span");
     s.className = "tag";
     s.textContent = prob.level;
-    meta.appendChild(s);
+    els.meta.appendChild(s);
   }
   if (prob.points) {
     const s = document.createElement("span");
     s.className = "tag neutral";
     s.textContent = `${prob.points} pts`;
-    meta.appendChild(s);
+    els.meta.appendChild(s);
   }
   const m = (state.mastery || {})[prob.id];
   if (m) {
     const s = document.createElement("span");
     s.className = `tag ${m}`;
     s.textContent = t(m);
-    meta.appendChild(s);
+    els.meta.appendChild(s);
   }
   for (const tg of prob.tags || []) {
+    if (isLectureMode && /^(lecture|讲义|notes?)$/i.test(String(tg).trim())) {
+      continue;
+    }
     const s = document.createElement("span");
     s.className = "tag neutral";
     s.textContent = `#${tg}`;
-    meta.appendChild(s);
+    els.meta.appendChild(s);
   }
 
-  document.getElementById("problemTitle").textContent = prob.title;
-  const subEl = document.getElementById("problemSubtitle");
+  els.title.textContent = prob.title;
   if (prob.subtitle) {
-    subEl.style.display = "block";
-    subEl.textContent = prob.subtitle;
+    els.subtitle.style.display = "block";
+    els.subtitle.textContent = prob.subtitle;
   } else {
-    subEl.style.display = "none";
+    els.subtitle.style.display = "none";
   }
 
-  const diagEl = document.getElementById("problemDiagram");
   if (prob.diagram_svg) {
-    diagEl.style.display = "block";
+    els.diagram.style.display = "block";
     const image = new Image();
     image.alt = prob.title;
+    if (isLectureMode) {
+      image.onload = () => requestAnimationFrame(resizeCanvas);
+    }
     image.src =
       "data:image/svg+xml;charset=utf-8," +
       encodeURIComponent(prob.diagram_svg);
-    diagEl.replaceChildren(image);
+    els.diagram.replaceChildren(image);
   } else {
-    diagEl.style.display = "none";
-    diagEl.innerHTML = "";
+    els.diagram.style.display = "none";
+    els.diagram.innerHTML = "";
   }
 
-  document.getElementById("problemBody").innerHTML = renderMathText(prob.body);
+  els.body.innerHTML = renderMathText(prob.body);
 
-  const hintBox = document.getElementById("hintBox");
   if (prob.hint) {
-    hintBox.style.display = "block";
-    document.getElementById("hintBody").innerHTML = renderMathText(prob.hint);
+    els.hintBox.style.display = "block";
+    els.hintBody.innerHTML = renderMathText(prob.hint);
   } else {
-    hintBox.style.display = "none";
+    els.hintBox.style.display = "none";
+  }
+
+  if (isLectureMode) {
+    if (lastRenderedLectureId !== prob.id) {
+      lastRenderedLectureId = prob.id;
+      lectureScroll.scrollTop = 0;
+    }
+    requestAnimationFrame(resizeCanvas);
   }
 }
 
-function renderFeedback(state) {
-  const card = document.getElementById("feedbackCard");
+function renderFeedbackCard(els, state, lectureCard = false) {
   const fb =
     state.feedback_by_problem?.[activeProblemId] ||
     (state.feedback?.problem_id === activeProblemId ? state.feedback : null);
   const status =
     state.pending_problem_id === activeProblemId ? state.status : "ready";
 
-  card.classList.remove("mastered", "needs_review", "retry", "waiting");
+  els.card.classList.remove("mastered", "needs_review", "retry", "waiting");
 
   if (status === "submitted" || status === "questioning") {
-    card.style.display = "block";
-    card.classList.add("waiting");
-    document.getElementById("fbTitle").textContent =
-      status === "questioning" ? t("aiAnswering") : t("aiReviewing");
-    document.getElementById("fbScore").style.display = "none";
-    document.getElementById("fbMastery").style.display = "none";
-    document.getElementById("fbSummary").innerHTML = "";
-    document.getElementById("fbSteps").innerHTML = "";
-    document.getElementById("fbSubPreview").style.display = "none";
-    return;
+    els.card.style.display = "block";
+    els.card.classList.add("waiting");
+    els.title.textContent =
+      status === "questioning"
+        ? t("aiAnswering")
+        : lectureCard
+          ? t("aiPreparingDrill")
+          : t("aiReviewing");
+    els.score.style.display = "none";
+    els.mastery.style.display = "none";
+    els.summary.innerHTML = "";
+    els.steps.innerHTML = "";
+    els.subPreview.style.display = "none";
+    return { visible: true, fb: null };
   }
 
   if (!fb) {
-    card.style.display = "none";
-    return;
+    els.card.style.display = "none";
+    return { visible: false, fb: null };
   }
 
-  card.style.display = "block";
-  if (fb.mastery) card.classList.add(fb.mastery);
-  document.getElementById("fbTitle").textContent =
-    `${t("aiFeedback")} · ${fb.problem_id}`;
+  els.card.style.display = "block";
+  if (fb.mastery) els.card.classList.add(fb.mastery);
+  const headerLabel = lectureCard ? t("lectureFeedback") : t("aiFeedback");
+  els.title.textContent = `${headerLabel} · ${fb.problem_id}`;
 
-  const scoreEl = document.getElementById("fbScore");
-  scoreEl.style.display = fb.score ? "inline-block" : "none";
-  scoreEl.textContent = fb.score || "";
+  els.score.style.display = fb.score ? "inline-block" : "none";
+  els.score.textContent = fb.score || "";
 
-  const mEl = document.getElementById("fbMastery");
   if (fb.mastery) {
-    mEl.style.display = "inline-block";
-    mEl.className = `tag ${fb.mastery}`;
-    mEl.textContent = t(fb.mastery);
+    els.mastery.style.display = "inline-block";
+    els.mastery.className = `tag ${fb.mastery}`;
+    els.mastery.textContent = t(fb.mastery);
   } else {
-    mEl.style.display = "none";
+    els.mastery.style.display = "none";
   }
 
-  document.getElementById("fbSummary").innerHTML = renderMathText(
-    fb.summary || "",
-  );
+  els.summary.innerHTML = renderMathText(fb.summary || "");
 
-  const stepsEl = document.getElementById("fbSteps");
-  stepsEl.innerHTML = "";
+  els.steps.innerHTML = "";
   const icons = { ok: "✅", wrong: "❌", warn: "⚠️", info: "💡" };
   for (const st of fb.steps || []) {
     const div = document.createElement("div");
@@ -184,16 +428,88 @@ function renderFeedback(state) {
     div.innerHTML =
       `<div class="step-label"><span>${icons[st.status] || "•"}</span><span>${escapeHtml(st.label)}</span></div>` +
       `<div class="md-content">${renderMathText(st.detail)}</div>`;
-    stepsEl.appendChild(div);
+    els.steps.appendChild(div);
   }
 
-  const prevBox = document.getElementById("fbSubPreview");
-  prevBox.style.display = addPreviews(
-    document.getElementById("fbSubImages"),
-    fb,
-  )
+  els.subPreview.style.display = addPreviews(els.subImages, fb)
     ? "block"
     : "none";
+  return { visible: true, fb };
+}
+
+function renderFeedback(state) {
+  const probEls = {
+    card: document.getElementById("feedbackCard"),
+    title: document.getElementById("fbTitle"),
+    score: document.getElementById("fbScore"),
+    mastery: document.getElementById("fbMastery"),
+    summary: document.getElementById("fbSummary"),
+    steps: document.getElementById("fbSteps"),
+    subPreview: document.getElementById("fbSubPreview"),
+    subImages: document.getElementById("fbSubImages"),
+  };
+  const lecEls = {
+    card: document.getElementById("lectureFeedbackCard"),
+    title: document.getElementById("lecFbTitle"),
+    score: document.getElementById("lecFbScore"),
+    mastery: document.getElementById("lecFbMastery"),
+    summary: document.getElementById("lecFbSummary"),
+    steps: document.getElementById("lecFbSteps"),
+    subPreview: document.getElementById("lecFbSubPreview"),
+    subImages: document.getElementById("lecFbSubImages"),
+  };
+  const quizEls = {
+    card: document.getElementById("quizFeedbackCard"),
+    title: document.getElementById("quizFbTitle"),
+    score: document.getElementById("quizFbScore"),
+    mastery: document.getElementById("quizFbMastery"),
+    summary: document.getElementById("quizFbSummary"),
+    steps: document.getElementById("quizFbSteps"),
+    subPreview: document.getElementById("quizFbSubPreview"),
+    subImages: document.getElementById("quizFbSubImages"),
+  };
+  const jumpBtn = document.getElementById("jumpFeedbackBtn");
+  const jumpQuizBtn = document.getElementById("jumpQuizFeedbackBtn");
+
+  if (isQuizMode) {
+    probEls.card.style.display = "none";
+    lecEls.card.style.display = "none";
+    if (jumpBtn) jumpBtn.style.display = "none";
+    const { visible, fb } = renderFeedbackCard(quizEls, state, false);
+    if (jumpQuizBtn) jumpQuizBtn.style.display = visible ? "" : "none";
+    if (fb && fb.id && lastSeenQuizFeedbackId.get(activeProblemId) !== fb.id) {
+      const hadPrev = lastSeenQuizFeedbackId.has(activeProblemId);
+      lastSeenQuizFeedbackId.set(activeProblemId, fb.id);
+      if (hadPrev || state.event_reason === "feedback") {
+        showToast(t("quizGradedToast"));
+        requestAnimationFrame(() =>
+          quizEls.card.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+        );
+      }
+    }
+  } else if (isLectureMode) {
+    probEls.card.style.display = "none";
+    quizEls.card.style.display = "none";
+    if (jumpQuizBtn) jumpQuizBtn.style.display = "none";
+    const { visible, fb } = renderFeedbackCard(lecEls, state, true);
+    if (jumpBtn) jumpBtn.style.display = visible ? "" : "none";
+    if (fb && fb.id && lastSeenLectureFeedbackId.get(activeProblemId) !== fb.id) {
+      const hadPrev = lastSeenLectureFeedbackId.has(activeProblemId);
+      lastSeenLectureFeedbackId.set(activeProblemId, fb.id);
+      if (hadPrev || state.event_reason === "feedback") {
+        showToast(t("lectureReplyToast"));
+        requestAnimationFrame(() =>
+          lecEls.card.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+        );
+      }
+    }
+  } else {
+    lecEls.card.style.display = "none";
+    quizEls.card.style.display = "none";
+    if (jumpBtn) jumpBtn.style.display = "none";
+    if (jumpQuizBtn) jumpQuizBtn.style.display = "none";
+    renderFeedbackCard(probEls, state, false);
+  }
 }
 
 function addPreviews(node, item) {
@@ -276,6 +592,7 @@ async function selectProblem(pid) {
   if (appState) {
     renderProblemsSelect(appState);
     renderActiveProblem(appState);
+    renderFeedback(appState);
   }
   try {
     const response = await fetch(apiUrl("/api/select"), {
@@ -299,26 +616,102 @@ document.getElementById("problemSelect").addEventListener("change", (e) => {
 // ==================== Submit Handwriting & Follow-Up ====================
 const submitBtn = document.getElementById("submitBtn");
 const askBtn = document.getElementById("askBtn");
+const jumpFeedbackBtn = document.getElementById("jumpFeedbackBtn");
+if (jumpFeedbackBtn) {
+  jumpFeedbackBtn.addEventListener("click", () => {
+    document
+      .getElementById("lectureFeedbackCard")
+      .scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+const jumpQuizFeedbackBtn = document.getElementById("jumpQuizFeedbackBtn");
+if (jumpQuizFeedbackBtn) {
+  jumpQuizFeedbackBtn.addEventListener("click", () => {
+    document
+      .getElementById("quizFeedbackCard")
+      .scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
 submitBtn.onclick = () =>
   sendInk(activeProblemId === "__scratch__" ? "question" : "submission");
-askBtn.onclick = () => sendInk("question");
-let sending = false;
-async function sendInk(kind) {
-  if (loadingDraft || sending || !appState) return;
-  commitStroke();
-  const nonEmptyPages = pages.filter((pg) => pg.strokes.length > 0);
-  if (!nonEmptyPages.length) {
-    showToast(t("emptyCanvasToast"));
-    return;
+askBtn.onclick = () => {
+  if (isLectureMode) {
+    const pg = pages[0];
+    if (!lassoStrokes.length && (!pg || !pg.strokes.length)) {
+      setTool("lasso");
+      showToast(t("lassoSwitchedToast"));
+      return;
+    }
+    if (lassoStrokes.length) {
+      lassoConfirmBtn.click();
+      return;
+    }
   }
+  sendInk("question");
+};
+let sending = false;
+async function sendInk(kind, extraNote = "") {
+  if (loadingDraft || sending || !appState) return false;
+  commitStroke();
+  if (typeof commitBlankStroke === "function") commitBlankStroke();
+
+  const probs = (appState && appState.problems) || [];
+  const curProb = probs.find((p) => p.id === activeProblemId);
+
+  let nonEmptyPages = [];
+  let note = "";
+  if (isQuizMode) {
+    const { done } = countQuizProgress(curProb);
+    if (done === 0) {
+      showToast(t("quizEmptyToast"));
+      return false;
+    }
+    note = buildQuizSummaryNote(curProb);
+  } else if (isLectureMode) {
+    const pg = pages[0];
+    const hasLasso = lassoStrokes.length > 0;
+    if (kind === "question") {
+      if (!hasLasso && (!pg || !pg.strokes.length)) {
+        showToast(t("lectureAskEmptyToast"));
+        return false;
+      }
+      note = extraNote
+        ? `[LECTURE_QUESTION] ${extraNote}`
+        : "[LECTURE_QUESTION]";
+    } else {
+      note = "[LECTURE_DONE]";
+    }
+  } else {
+    nonEmptyPages = pages.filter((pg) => pg.strokes.length > 0);
+    if (!nonEmptyPages.length) {
+      showToast(t("emptyCanvasToast"));
+      return false;
+    }
+  }
+
   const btn = document.getElementById("submitBtn");
   sending = submitBtn.disabled = askBtn.disabled = true;
+  if (lassoConfirmBtn) lassoConfirmBtn.disabled = true;
   btn.querySelector("span").textContent = t("submitting");
 
   try {
-    const rendered = nonEmptyPages.map((pg) => renderPageToPngDataUrl(pg));
-    const probs = (appState && appState.problems) || [];
-    const curProb = probs.find((p) => p.id === activeProblemId);
+    let rendered;
+    if (isQuizMode) {
+      rendered = await renderLectureToPngDataUrls(quizCaptureWrap, null, {
+        firstPageOnly: false,
+        strokesOnly: false,
+      });
+    } else if (isLectureMode) {
+      const pg = pages[0];
+      const hasInk = (pg && pg.strokes.length > 0) || lassoStrokes.length > 0;
+      rendered = await renderLectureToPngDataUrls(lectureWrap, pg, {
+        firstPageOnly: kind === "submission" && !hasInk,
+        strokesOnly: kind === "question",
+        extraStrokes: lassoStrokes,
+      });
+    } else {
+      rendered = nonEmptyPages.map((pg) => renderPageToPngDataUrl(pg));
+    }
     const res = await fetch(apiUrl("/api/submit"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -329,17 +722,28 @@ async function sendInk(kind) {
         revision: curProb?.revision,
         problem_title: curProb ? curProb.title : "",
         pages: rendered,
-        note: "",
+        note,
       }),
     });
     if (!res.ok) throw new Error((await res.json()).error || "Submit failed");
-    showToast(t(kind === "question" ? "questionSentToast" : "submittedToast"));
+    showToast(
+      t(
+        kind === "question"
+          ? "questionSentToast"
+          : isLectureMode
+            ? "lectureDoneToast"
+            : "submittedToast",
+      ),
+    );
+    return true;
   } catch (err) {
     showToast(`Error: ${err.message}`);
+    return false;
   } finally {
     sending = false;
     submitBtn.disabled = askBtn.disabled = loadingDraft;
-    btn.querySelector("span").textContent = t("submit");
+    if (lassoConfirmBtn) lassoConfirmBtn.disabled = loadingDraft;
+    syncModeActionLabels();
   }
 }
 // ==================== Drawer, Lightbox & Language ====================
@@ -467,15 +871,32 @@ window.addEventListener("load", () => {
     renderFeedback(appState);
   }
 });
-window.addEventListener("resize", () => requestAnimationFrame(resizeCanvas));
+window.addEventListener("resize", () => {
+  requestAnimationFrame(() => {
+    resizeCanvas();
+    if (typeof resizeAllBlankCanvases === "function") resizeAllBlankCanvases();
+  });
+});
 if (typeof ResizeObserver !== "undefined") {
-  new ResizeObserver(() => requestAnimationFrame(resizeCanvas)).observe(stage);
+  const ro = new ResizeObserver(() => {
+    requestAnimationFrame(() => {
+      resizeCanvas();
+      if (typeof resizeAllBlankCanvases === "function")
+        resizeAllBlankCanvases();
+    });
+  });
+  ro.observe(stage);
+  if (lectureWrap) ro.observe(lectureWrap);
+  if (quizCaptureWrap) ro.observe(quizCaptureWrap);
 }
 
 syncSettingsUI();
 applyI18n();
 syncToolbarUI();
 resizeCanvas();
-window.addEventListener("pagehide", commitStroke);
+window.addEventListener("pagehide", () => {
+  commitStroke();
+  if (typeof commitBlankStroke === "function") commitBlankStroke();
+});
 fetchInitialState();
 connectSSE();

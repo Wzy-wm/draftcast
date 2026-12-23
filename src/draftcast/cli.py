@@ -76,6 +76,7 @@ def cmd_push_problem(args: argparse.Namespace) -> int:
         )
         payload = {
             "id": args.id,
+            "kind": args.kind,
             "title": args.title,
             "body": body_text,
             "level": args.level or "",
@@ -219,6 +220,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_pp.add_argument("--json-file", help="Load full problem object from a JSON file.")
     p_pp.add_argument("--id", default="P1")
+    p_pp.add_argument(
+        "--kind",
+        choices=["problem", "lecture", "quiz"],
+        default="problem",
+        help="Card mode: 'problem' (split-screen), 'lecture' (fullscreen annotation), or 'quiz' (choice/judge/handwritten blanks).",
+    )
     p_pp.add_argument("--title", default="New Problem")
     p_pp.add_argument("--body", help="Problem body (Markdown + LaTeX).")
     p_pp.add_argument("--body-file", help="Read problem body from file.")

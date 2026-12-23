@@ -135,22 +135,37 @@ async function readPages(key, pid, legacy) {
 
 async function loadDraftLocal(pid) {
   commitStroke();
+  if (typeof commitBlankStroke === "function") commitBlankStroke();
+  if (typeof clearLassoStrokes === "function") clearLassoStrokes();
   activeProblemId = pid;
+  const incomingProb = (appState?.problems || []).find((p) => p.id === pid);
+  if (typeof updateWorkspaceMode === "function" && appState) {
+    updateWorkspaceMode(incomingProb);
+  }
   const key = (activeDraftKey = draftKey(appState, pid));
   pageIndex = 0;
   loadingDraft = true;
   stage.style.visibility = "hidden";
+  if (lectureCanvas) lectureCanvas.style.visibility = "hidden";
   document
     .querySelectorAll(
       ".toolbar button,.page-controls button,#askBtn,#submitBtn",
     )
     .forEach((b) => (b.disabled = true));
   try {
-    const saved =
-      draftCache.get(key) || (await readPages(key, pid, appState.legacy));
-    if (key !== activeDraftKey) return;
-    pages = saved.map((pg) => ({ ...newPage(), ...pg, redo: pg.redo || [] }));
-    draftCache.set(key, pages);
+    if (isQuizMode && typeof readQuizState === "function") {
+      const savedQuiz = await readQuizState(key);
+      if (key !== activeDraftKey) return;
+      quizState = savedQuiz;
+      quizDraftCache.set(key, quizState);
+      pages = [newPage()];
+    } else {
+      const saved =
+        draftCache.get(key) || (await readPages(key, pid, appState.legacy));
+      if (key !== activeDraftKey) return;
+      pages = saved.map((pg) => ({ ...newPage(), ...pg, redo: pg.redo || [] }));
+      draftCache.set(key, pages);
+    }
   } catch {
     if (key !== activeDraftKey) return;
     warnDraft();
@@ -158,11 +173,16 @@ async function loadDraftLocal(pid) {
   }
   loadingDraft = false;
   stage.style.visibility = "visible";
+  if (lectureCanvas) lectureCanvas.style.visibility = "visible";
   document
     .querySelectorAll(
       ".toolbar button,.page-controls button,#askBtn,#submitBtn",
     )
     .forEach((b) => (b.disabled = false));
   updatePageControls();
-  resizeCanvas();
+  if (isQuizMode && typeof renderQuizQuestions === "function") {
+    renderQuizQuestions(incomingProb);
+  } else {
+    resizeCanvas();
+  }
 }

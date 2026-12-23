@@ -7,9 +7,12 @@ const I18N = {
     submit: "提交手写批改",
     submitting: "正在上传…",
     hintSummary: "💡 思路提示 / 公式速查",
-    aiFeedback: "AI 红笔批改",
+    lectureHintSummary: "📌 本卡速记卡片",
+    aiFeedback: "AI 批改",
+    lectureFeedback: "AI 答疑",
     aiReviewing: "AI 正在阅读你的手写步骤并批改…",
-    aiAnswering: "AI 正在回答你的追问…",
+    aiAnswering: "AI 正在阅读你的圈选并答疑…",
+    aiPreparingDrill: "AI 正在根据本节讲义为你准备配套小题，稍后自动切换…",
     compareInk: "查看本次提交的手写原图（点击放大）",
     askTitle: "原地追问（支持 iPad 语音听写）",
     askPlaceholder: "哪一步没懂？直接问 AI…",
@@ -19,6 +22,7 @@ const I18N = {
     toolPen: "✏️ 钢笔",
     toolHi: "🖍️ 荧光",
     toolErase: "🧹 橡皮",
+    toolLasso: "⭕ 圈画提问",
     strokeWidthLabel: "笔迹粗细",
     pressureLabel: "压感灵敏度",
     paperDot: "点阵",
@@ -37,11 +41,13 @@ const I18N = {
     live: "实时已连线",
     offline: "重连中…",
     waiting: "等待 AI 批改…",
+    waitingAsk: "等待 AI 答疑…",
+    waitingDrill: "正在出小题…",
     mastered: "✅ 已掌握",
     needs_review: "⚠️ 需复盘",
     retry: "❌ 建议重做",
     emptyCanvasToast: "当前画板还是空白，先写几笔再提交吧",
-    submittedToast: "已发送给 AI，请稍候查看红笔批改",
+    submittedToast: "已发送给 AI，请稍候查看批改",
     questionSentToast: "追问已发给 AI，请稍候",
     jumpToProblem: "跳到此题重练",
     watermarkPencil: "Apple Pencil 压感已开启 · 防手掌误触",
@@ -73,6 +79,41 @@ const I18N = {
     toastSwitchedEraser: "🧹 已切换为橡皮",
     toastSwitchedPen: "✏️ 已切回钢笔",
     toastSwitchedHi: "🖍️ 已切回荧光笔",
+    lectureBadge: "📖 讲义精讲",
+    lectureDoneBtn: "学完了 · 出小题 →",
+    lectureAskBtn: "圈画提问",
+    lectureModeAnnotate: "✏️ 圈画",
+    lectureModeScroll: "✋ 滚动",
+    clearInk: "清批注",
+    jumpFeedback: "💬 查看 AI 回复",
+    lectureDoneToast: "已通知 AI 进入小题练习，请稍候…",
+    lectureAskEmptyToast: "先在讲义上圈出没看懂的地方，再点「圈画提问」",
+    lectureReplyToast: "AI 已回复你的圈画提问，可下滑查看",
+    watermarkLecturePencil: "Apple Pencil 直接圈画讲义 · 单指上下滚动",
+    watermarkLectureAnnotate: "圈画模式 · 直接在讲义上做批注（切「滚动」可选字）",
+    watermarkLectureScroll: "滚动阅读模式 · 切换「圈画」可在讲义上批注",
+    watermarkLectureLasso: "圈画提问笔 · 自由圈出不懂处，松笔弹出提问确认",
+    lassoAskPrompt: "向 AI 提问圈选内容？",
+    lassoNotePlaceholder: "可选：补一句疑问（不填可直接发）",
+    lassoCancel: "取消",
+    lassoConfirm: "发送提问 →",
+    lassoSwitchedToast: "已切换为「圈画提问」笔，直接在讲义上圈出疑问即可",
+    quizBadge: "📝 概念小题检测",
+    quizSubmitBtn: "提交测验批改",
+    quizProgress: "已完成",
+    quizTypeChoice: "单选题",
+    quizTypeMulti: "多选题",
+    quizTypeJudge: "判断题",
+    quizTypeBlank: "手写填空",
+    quizPtsUnit: "分",
+    quizJudgeTrue: "✓ 正确",
+    quizJudgeFalse: "✕ 错误",
+    quizBlankHint: "Apple Pencil 直接在下方手写答案",
+    quizBlankUndo: "↶ 撤回",
+    quizBlankClear: "清空",
+    quizEmptyToast: "至少完成 1 道题再提交吧",
+    jumpQuizFeedback: "📋 查看批改结果",
+    quizGradedToast: "测验批改完成，可下滑查看逐题结果",
   },
   en: {
     hidePanel: "Hide Problem",
@@ -81,9 +122,12 @@ const I18N = {
     submit: "Submit Ink",
     submitting: "Uploading…",
     hintSummary: "💡 Hint / Formula Sheet",
-    aiFeedback: "AI Red-Pen Grading",
+    lectureHintSummary: "📌 Quick Recap",
+    aiFeedback: "AI Grading",
+    lectureFeedback: "AI Q&A",
     aiReviewing: "AI is inspecting your handwritten steps…",
-    aiAnswering: "AI is answering your question…",
+    aiAnswering: "AI is inspecting your selection and replying…",
+    aiPreparingDrill: "AI is preparing a matching micro-drill…",
     compareInk: "Inspect submitted handwriting (tap to zoom)",
     askTitle: "Follow-up Question (supports iPad dictation)",
     askPlaceholder: "Stuck on a step? Ask your AI tutor…",
@@ -93,6 +137,7 @@ const I18N = {
     toolPen: "✏️ Pen",
     toolHi: "🖍️ Highlight",
     toolErase: "🧹 Eraser",
+    toolLasso: "⭕ Circle & Ask",
     strokeWidthLabel: "Stroke Width",
     pressureLabel: "Pressure Sensitivity",
     paperDot: "Dots",
@@ -111,6 +156,8 @@ const I18N = {
     live: "Live SSE",
     offline: "Reconnecting…",
     waiting: "AI Grading…",
+    waitingAsk: "AI Replying…",
+    waitingDrill: "Preparing Drill…",
     mastered: "✅ Mastered",
     needs_review: "⚠️ Needs Review",
     retry: "❌ Retry",
@@ -149,6 +196,41 @@ const I18N = {
     toastSwitchedEraser: "🧹 Eraser",
     toastSwitchedPen: "✏️ Pen",
     toastSwitchedHi: "🖍️ Highlighter",
+    lectureBadge: "📖 Lecture",
+    lectureDoneBtn: "Done · Next Drill →",
+    lectureAskBtn: "Ask on Lecture",
+    lectureModeAnnotate: "✏️ Annotate",
+    lectureModeScroll: "✋ Scroll",
+    clearInk: "Clear Ink",
+    jumpFeedback: "💬 AI Reply",
+    lectureDoneToast: "Sent to AI — preparing your next micro-drill…",
+    lectureAskEmptyToast: "Circle or mark what's unclear on the lecture first, then tap Ask.",
+    lectureReplyToast: "AI replied to your lecture question below",
+    watermarkLecturePencil: "Apple Pencil annotates lecture · 1-finger scrolls",
+    watermarkLectureAnnotate: "Annotate mode · Draw on lecture (switch to Scroll to select text)",
+    watermarkLectureScroll: "Scroll mode · Switch to Annotate to mark up lecture",
+    watermarkLectureLasso: "Circle & Ask pen · Circle anything unclear to ask AI",
+    lassoAskPrompt: "Ask AI about this selection?",
+    lassoNotePlaceholder: "Optional note (leave blank to send as-is)",
+    lassoCancel: "Cancel",
+    lassoConfirm: "Ask AI →",
+    lassoSwitchedToast: "Switched to Circle & Ask — circle anything unclear on the lecture",
+    quizBadge: "📝 Concept Quiz",
+    quizSubmitBtn: "Submit Quiz",
+    quizProgress: "Answered",
+    quizTypeChoice: "Single Choice",
+    quizTypeMulti: "Multi Choice",
+    quizTypeJudge: "True / False",
+    quizTypeBlank: "Handwritten Blank",
+    quizPtsUnit: "pts",
+    quizJudgeTrue: "✓ True",
+    quizJudgeFalse: "✕ False",
+    quizBlankHint: "Handwrite your answer below with Apple Pencil",
+    quizBlankUndo: "↶ Undo",
+    quizBlankClear: "Clear",
+    quizEmptyToast: "Answer at least one question before submitting.",
+    jumpQuizFeedback: "📋 View Grading",
+    quizGradedToast: "Quiz graded — scroll down to review",
   },
 };
 
@@ -166,6 +248,8 @@ function applyI18n() {
     const key = el.getAttribute("data-i18n");
     if (key) el.textContent = t(key);
   });
+  const lassoInput = document.getElementById("lassoNoteInput");
+  if (lassoInput) lassoInput.placeholder = t("lassoNotePlaceholder");
   document
     .getElementById("langZhBtn")
     .classList.toggle("active", lang === "zh");
@@ -176,6 +260,7 @@ function applyI18n() {
     document.getElementById("leftPane").classList.contains("hidden")
       ? t("showPanel")
       : t("hidePanel");
+  if (typeof syncModeActionLabels === "function") syncModeActionLabels();
   updateCanvasHints();
   renderStatus();
   if (appState) {
@@ -209,17 +294,17 @@ function escapeHtml(s) {
 function renderMathText(raw) {
   if (!raw) return "";
   const placeholders = [];
-  const stash = (html) => {
+  const stash = (html, isBlock = false) => {
     const idx = placeholders.length;
     placeholders.push(html);
-    return `\u0000MATH${idx}\u0000`;
+    return isBlock ? `\u0000BLOCK${idx}\u0000` : `\u0000MATH${idx}\u0000`;
   };
 
-  let src = String(raw);
+  let src = String(raw).replace(/\r\n/g, "\n");
 
   // 1. Stash fenced code blocks first so $ inside code isn't touched
   src = src.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, _lang, code) =>
-    stash(`<pre><code>${escapeHtml(code.trimEnd())}</code></pre>`),
+    `\n${stash(`<pre><code>${escapeHtml(code.trimEnd())}</code></pre>`, true)}\n`,
   );
 
   src = src.replace(/`([^`\n]+)`/g, (_, code) =>
@@ -229,15 +314,16 @@ function renderMathText(raw) {
   src = src.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
     if (window.katex) {
       try {
-        return stash(
+        return `\n${stash(
           window.katex.renderToString(tex.trim(), {
             displayMode: true,
             throwOnError: false,
           }),
-        );
+          true,
+        )}\n`;
       } catch {}
     }
-    return stash(`<pre><code>${escapeHtml(tex.trim())}</code></pre>`);
+    return `\n${stash(`<pre><code>${escapeHtml(tex.trim())}</code></pre>`, true)}\n`;
   });
 
   // 3. Inline math $...$
@@ -265,11 +351,22 @@ function renderMathText(raw) {
   src = src.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   src = src.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
 
-  // Split paragraphs & lists
+  const splitTableCells = (row) => {
+    let s = row.trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|")) s = s.slice(0, -1);
+    return s.split("|").map((c) => c.trim());
+  };
+  const isTableSep = (line) =>
+    /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line) ||
+    /^\s*\|\s*:?-{3,}:?\s*\|\s*$/.test(line);
+
+  // Split headings, tables, blockquotes, rules, paragraphs & lists
   const lines = src.split("\n");
   const out = [];
   let inUl = false;
   let inOl = false;
+  let bqLines = [];
 
   const closeLists = () => {
     if (inUl) {
@@ -281,17 +378,91 @@ function renderMathText(raw) {
       inOl = false;
     }
   };
+  const flushBq = () => {
+    if (bqLines.length) {
+      out.push(`<blockquote>${bqLines.map((l) => `<p>${l}</p>`).join("")}</blockquote>`);
+      bqLines = [];
+    }
+  };
 
-  for (const line of lines) {
-    const trimmed = line.trim();
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
     if (!trimmed) {
       closeLists();
+      flushBq();
       continue;
     }
+
+    // Standalone stashed block (<pre> or display math)
+    if (/^\u0000BLOCK\d+\u0000$/.test(trimmed)) {
+      closeLists();
+      flushBq();
+      out.push(trimmed);
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
+      closeLists();
+      flushBq();
+      out.push("<hr>");
+      continue;
+    }
+
+    // Headings # .. ####
+    const hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+    if (hMatch) {
+      closeLists();
+      flushBq();
+      const lvl = hMatch[1].length;
+      out.push(`<h${lvl}>${hMatch[2]}</h${lvl}>`);
+      continue;
+    }
+
+    // Markdown pipe table
+    if (trimmed.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      closeLists();
+      flushBq();
+      const headers = splitTableCells(trimmed);
+      const sepCells = splitTableCells(lines[i + 1]);
+      const aligns = sepCells.map((c) => {
+        if (c.startsWith(":") && c.endsWith(":")) return "center";
+        if (c.endsWith(":")) return "right";
+        return "left";
+      });
+      i += 1;
+      const bodyRows = [];
+      while (i + 1 < lines.length) {
+        const nextLine = lines[i + 1].trim();
+        if (!nextLine || !nextLine.includes("|")) break;
+        i += 1;
+        bodyRows.push(splitTableCells(nextLine));
+      }
+      const thHtml = headers
+        .map((c, idx) => `<th style="text-align:${aligns[idx] || "left"}">${c}</th>`)
+        .join("");
+      const tbHtml = bodyRows
+        .map(
+          (row) =>
+            "<tr>" +
+            headers
+              .map(
+                (_, idx) =>
+                  `<td style="text-align:${aligns[idx] || "left"}">${row[idx] || ""}</td>`,
+              )
+              .join("") +
+            "</tr>",
+        )
+        .join("");
+      out.push(`<table><thead><tr>${thHtml}</tr></thead><tbody>${tbHtml}</tbody></table>`);
+      continue;
+    }
+
     const ulMatch = trimmed.match(/^[-*]\s+(.*)$/);
-    const olMatch = trimmed.match(/^\d+\.\s+(.*)$/);
+    const olMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
     const bqMatch = trimmed.match(/^&gt;\s?(.*)$/);
     if (ulMatch) {
+      flushBq();
       if (inOl) {
         out.push("</ol>");
         inOl = false;
@@ -302,28 +473,32 @@ function renderMathText(raw) {
       }
       out.push(`<li>${ulMatch[1]}</li>`);
     } else if (olMatch) {
+      flushBq();
       if (inUl) {
         out.push("</ul>");
         inUl = false;
       }
       if (!inOl) {
-        out.push("<ol>");
+        const startNum = parseInt(olMatch[1], 10);
+        out.push(startNum > 1 ? `<ol start="${startNum}">` : "<ol>");
         inOl = true;
       }
-      out.push(`<li>${olMatch[1]}</li>`);
+      out.push(`<li>${olMatch[2]}</li>`);
     } else if (bqMatch) {
       closeLists();
-      out.push(`<blockquote>${bqMatch[1]}</blockquote>`);
+      bqLines.push(bqMatch[1]);
     } else {
       closeLists();
+      flushBq();
       out.push(`<p>${trimmed}</p>`);
     }
   }
   closeLists();
+  flushBq();
 
   let html = out.join("");
   html = html.replace(
-    /\u0000MATH(\d+)\u0000/g,
+    /\u0000(?:MATH|BLOCK)(\d+)\u0000/g,
     (_, idx) => placeholders[Number(idx)] || "",
   );
   return html;

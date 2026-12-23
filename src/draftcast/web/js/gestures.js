@@ -38,6 +38,22 @@ function hasStylusTouch(touchList) {
 }
 
 function performUndo(showFeedback = false) {
+  if (isQuizMode && typeof undoBlank === "function") {
+    const ok = undoBlank();
+    if (showFeedback) showToast(ok ? t("toastUndo") : t("toastUndoEmpty"));
+    return;
+  }
+  if (isLectureMode && lassoStrokes.length > 0) {
+    lassoStrokes.pop();
+    paintActive();
+    if (lassoStrokes.length > 0) {
+      if (typeof showLassoAskPopover === "function") showLassoAskPopover();
+    } else if (typeof hideLassoAskPopover === "function") {
+      hideLassoAskPopover();
+    }
+    if (showFeedback) showToast(t("toastUndo"));
+    return;
+  }
   const pg = pages[pageIndex];
   if (pg && (pg.strokes.length || pg.cleared)) {
     if (pg.strokes.length) pg.redo.push(pg.strokes.pop());
@@ -56,6 +72,11 @@ function performUndo(showFeedback = false) {
 }
 
 function performRedo(showFeedback = false) {
+  if (isQuizMode && typeof redoBlank === "function") {
+    const ok = redoBlank();
+    if (showFeedback) showToast(ok ? t("toastRedo") : t("toastRedoEmpty"));
+    return;
+  }
   const pg = pages[pageIndex];
   if (pg && pg.redo.length > 0) {
     const action = pg.redo.pop();
@@ -206,83 +227,89 @@ stage.addEventListener(
   { passive: false },
 );
 
-canvas.addEventListener(
-  "pointerdown",
-  (e) => {
-    closeStrokePopover();
+let activeCanvasEl = null;
 
-    if (e.pointerType === "pen") {
-      lastPenActivityAt = Date.now();
-      tg.cancelled = true;
-      // Stylus barrel side-button click (button === 2) toggles pen/eraser
-      if (settings.stylusButtons && e.button === 2) {
-        e.preventDefault();
-        toggleEraserTool(true);
-        return;
-      }
-    }
+function handlePointerDown(targetCanvas, e) {
+  closeStrokePopover();
 
-    if (e.pointerType === "touch" && tg.maxFingers >= 2) {
+  if (targetCanvas === lectureCanvas) {
+    if (!isLectureMode) return;
+    if (lectureInteractMode === "scroll" && currentTool !== "lasso") return;
+  } else if (isLectureMode) {
+    return;
+  }
+
+  if (e.pointerType === "pen") {
+    lastPenActivityAt = Date.now();
+    tg.cancelled = true;
+    // Stylus barrel side-button click (button === 2) toggles pen/eraser
+    if (settings.stylusButtons && e.button === 2) {
+      e.preventDefault();
+      toggleEraserTool(true);
       return;
     }
+  }
 
-    if (activeStroke || loadingDraft || !appState || !pointerAllowed(e)) return;
-    if (e.button !== 0 && e.button !== 5 && e.pointerType === "mouse") return;
+  if (e.pointerType === "touch" && tg.maxFingers >= 2) {
+    return;
+  }
 
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
-    activePointerId = e.pointerId;
-    strokeStartedAt = Date.now();
+  if (activeStroke || loadingDraft || !appState || !pointerAllowed(e)) return;
+  if (e.button !== 0 && e.button !== 5 && e.pointerType === "mouse") return;
 
-    // W3C stylus tail-eraser detection (button === 5 or buttons bit 32)
-    const isTailEraser =
-      settings.stylusButtons &&
-      e.pointerType === "pen" &&
-      (e.button === 5 || ((e.buttons || 0) & 32) !== 0);
-    const strokeTool = isTailEraser ? "eraser" : currentTool;
+  e.preventDefault();
+  targetCanvas.setPointerCapture(e.pointerId);
+  activeCanvasEl = targetCanvas;
+  activePointerId = e.pointerId;
+  strokeStartedAt = Date.now();
 
-    activeStroke = {
-      tool: strokeTool,
-      color: activeColor(),
-      size: strokeTool === "eraser" ? toolSizes.eraser : activeSize(),
-      pressure: pressureSensitivity,
-      points: [getPoint(e)],
-    };
-    redraw();
-  },
-  { passive: false },
-);
+  // W3C stylus tail-eraser detection (button === 5 or buttons bit 32)
+  const isTailEraser =
+    settings.stylusButtons &&
+    e.pointerType === "pen" &&
+    (e.button === 5 || ((e.buttons || 0) & 32) !== 0);
+  const strokeTool = isTailEraser ? "eraser" : currentTool;
 
-canvas.addEventListener(
-  "pointermove",
-  (e) => {
-    if (e.pointerType === "pen") {
-      lastPenActivityAt = Date.now();
+  if (strokeTool === "lasso" && typeof hideLassoAskPopover === "function") {
+    hideLassoAskPopover();
+  }
+
+  activeStroke = {
+    tool: strokeTool,
+    color: activeColor(),
+    size: strokeTool === "eraser" ? toolSizes.eraser : activeSize(),
+    pressure: pressureSensitivity,
+    points: [getPoint(e)],
+  };
+  paintActive();
+}
+
+function handlePointerMove(e) {
+  if (e.pointerType === "pen") {
+    lastPenActivityAt = Date.now();
+  }
+
+  if (!activeStroke || e.pointerId !== activePointerId) return;
+  e.preventDefault();
+  const coalesced =
+    typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
+  const events = coalesced.length ? coalesced : [e];
+  for (const ev of events) {
+    const pt = getPoint(ev);
+    const last = activeStroke.points[activeStroke.points.length - 1];
+    const dx = pt[0] - last[0];
+    const dy = pt[1] - last[1];
+    if (dx * dx + dy * dy >= 1.6) {
+      // Gentle EMA pressure smoothing to eliminate Apple Pencil lift jitter
+      pt[2] = last[2] * 0.65 + pt[2] * 0.35;
+      activeStroke.points.push(pt);
     }
-
-    if (!activeStroke || e.pointerId !== activePointerId) return;
-    e.preventDefault();
-    const coalesced =
-      typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [e];
-    const events = coalesced.length ? coalesced : [e];
-    for (const ev of events) {
-      const pt = getPoint(ev);
-      const last = activeStroke.points[activeStroke.points.length - 1];
-      const dx = pt[0] - last[0];
-      const dy = pt[1] - last[1];
-      if (dx * dx + dy * dy >= 1.6) {
-        // Gentle EMA pressure smoothing to eliminate Apple Pencil lift jitter
-        pt[2] = last[2] * 0.65 + pt[2] * 0.35;
-        activeStroke.points.push(pt);
-      }
-    }
-    if (!framePending) {
-      framePending = true;
-      requestAnimationFrame(paintActive);
-    }
-  },
-  { passive: false },
-);
+  }
+  if (!framePending) {
+    framePending = true;
+    requestAnimationFrame(paintActive);
+  }
+}
 
 function finishStroke(e) {
   if (e.pointerType === "pen") {
@@ -295,20 +322,180 @@ function finishStroke(e) {
 
 function commitStroke() {
   if (!activeStroke) return;
-  const pg = pages[pageIndex];
-  pg.strokes.push(activeStroke);
-  drawStroke(cachedInk.getContext("2d"), activeStroke);
-  if (canvas.hasPointerCapture(activePointerId))
-    canvas.releasePointerCapture(activePointerId);
-  pg.redo = [];
+  const finished = activeStroke;
+  const capTarget = activeCanvasEl || getActiveCanvas();
+  if (
+    capTarget &&
+    activePointerId !== null &&
+    capTarget.hasPointerCapture &&
+    capTarget.hasPointerCapture(activePointerId)
+  ) {
+    capTarget.releasePointerCapture(activePointerId);
+  }
   activeStroke = null;
   activePointerId = null;
+  activeCanvasEl = null;
+
+  if (finished.tool === "lasso" && isLectureMode) {
+    lassoStrokes.push(finished);
+    paintActive();
+    if (typeof showLassoAskPopover === "function") showLassoAskPopover();
+    return;
+  }
+
+  const pg = pages[pageIndex];
+  pg.strokes.push(finished);
+  drawStroke(cachedInk.getContext("2d"), finished);
+  pg.redo = [];
   paintActive();
   saveDraftLocal();
 }
 
-canvas.addEventListener("pointerup", finishStroke, { passive: false });
-canvas.addEventListener("pointercancel", finishStroke, { passive: false });
+for (const targetCanvas of [canvas, lectureCanvas]) {
+  targetCanvas.addEventListener(
+    "pointerdown",
+    (e) => handlePointerDown(targetCanvas, e),
+    { passive: false },
+  );
+  targetCanvas.addEventListener("pointermove", handlePointerMove, {
+    passive: false,
+  });
+  targetCanvas.addEventListener("pointerup", finishStroke, { passive: false });
+  targetCanvas.addEventListener("pointercancel", finishStroke, {
+    passive: false,
+  });
+}
+
+// Lecture Mode touch handling:
+// - Apple Pencil touch always calls preventDefault() so drawing NEVER scrolls the page
+// - In Pencil-Only mode or Scroll mode, 1-finger drag scrolls smoothly while 2/3-finger tap still Undo/Redos
+lectureScroll.addEventListener(
+  "touchstart",
+  (e) => {
+    const now = Date.now();
+    if (hasStylusTouch(e.touches) || hasStylusTouch(e.changedTouches)) {
+      if (lectureInteractMode !== "scroll") e.preventDefault();
+      lastPenActivityAt = now;
+      tg.cancelled = true;
+      return;
+    }
+    const fingers = directFingerTouches(e.touches);
+    if (fingers.length === 0) return;
+
+    if (
+      !pencilOnly &&
+      lectureInteractMode === "annotate" &&
+      e.target === lectureCanvas
+    ) {
+      e.preventDefault();
+    }
+
+    if (!tg.inProgress) {
+      tg.inProgress = true;
+      tg.startAt = now;
+      tg.maxFingers = fingers.length;
+      tg.moved = false;
+      tg.cancelled = now - lastPenActivityAt < 180;
+      tg.starts.clear();
+    } else {
+      tg.maxFingers = Math.max(tg.maxFingers, fingers.length);
+    }
+
+    for (const f of fingers) {
+      if (!tg.starts.has(f.identifier)) {
+        tg.starts.set(f.identifier, { x: f.clientX, y: f.clientY });
+      }
+      if ((f.radiusX || 0) > 48 || (f.radiusY || 0) > 48) {
+        tg.cancelled = true;
+      }
+    }
+
+    if (fingers.length >= 2 && activeStroke && now - strokeStartedAt < 150) {
+      activeStroke = null;
+      activePointerId = null;
+      activeCanvasEl = null;
+      redraw();
+    }
+  },
+  { passive: false },
+);
+
+lectureScroll.addEventListener(
+  "touchmove",
+  (e) => {
+    if (hasStylusTouch(e.touches)) {
+      if (lectureInteractMode !== "scroll") e.preventDefault();
+      lastPenActivityAt = Date.now();
+      tg.cancelled = true;
+      return;
+    }
+    if (activeStroke && !pencilOnly && lectureInteractMode === "annotate") {
+      e.preventDefault();
+    }
+    if (!tg.inProgress) return;
+    const changed = directFingerTouches(e.changedTouches);
+    for (const f of changed) {
+      const start = tg.starts.get(f.identifier);
+      if (start) {
+        const dx = f.clientX - start.x;
+        const dy = f.clientY - start.y;
+        if (dx * dx + dy * dy > 22 * 22) {
+          tg.moved = true;
+        }
+      }
+    }
+  },
+  { passive: false },
+);
+
+lectureScroll.addEventListener(
+  "touchend",
+  (e) => {
+    if (hasStylusTouch(e.changedTouches)) {
+      lastPenActivityAt = Date.now();
+    }
+    if (!tg.inProgress) return;
+    const remaining = directFingerTouches(e.touches).length;
+    if (remaining === 0) {
+      const elapsed = Date.now() - tg.startAt;
+      const okTap =
+        !tg.moved &&
+        !tg.cancelled &&
+        elapsed <= 450 &&
+        Date.now() - lastPenActivityAt >= 180;
+      const maxF = tg.maxFingers;
+      resetTouchGesture();
+      if (okTap) {
+        if (maxF === 2 && settings.twoFingerUndo) {
+          performUndo(true);
+        } else if (maxF === 3 && settings.threeFingerRedo) {
+          performRedo(true);
+        }
+      }
+    }
+  },
+  { passive: false },
+);
+
+lectureScroll.addEventListener(
+  "touchcancel",
+  (e) => {
+    if (directFingerTouches(e.touches).length === 0) {
+      resetTouchGesture();
+    } else {
+      tg.cancelled = true;
+    }
+  },
+  { passive: false },
+);
+
+lectureCanvas.addEventListener(
+  "contextmenu",
+  (e) => {
+    e.preventDefault();
+  },
+  { passive: false },
+);
 
 // Block iPadOS pinch gestures & context menu on canvas stage
 [
